@@ -1,0 +1,86 @@
+// Chat state for the UI: guild/channel/DM lists from READY and recent message events.
+// Thread-safe: the gateway thread writes, the web thread reads.
+#pragma once
+#include <cJSON.h>
+#include <time.h>
+
+void chat_set_token(const char *token);
+void chat_token(char *out, size_t cap); // a copy: "" once the session is reset
+// The JSON body of a new message in channel_id (content, nonce, tts false, flags 0, mobile_network_type;
+// nonce, sticker and reply_to optional, NULL to leave out). Caller frees. Shared by the web API and the overlay.
+char *chat_message_json(const char *channel_id, const char *content, const char *nonce, const char *sticker,
+                        const char *reply_to);
+void chat_leave(void);        // with core_leaving: answers the long polls
+void chat_reset(void);        // the account is gone (another console user's is next)
+
+// Every gateway dispatch: READY builds the account, the rest keep it current
+// (presence, voice states, read state, DMs) and feed the message event ring.
+void chat_dispatch(const char *type, cJSON *d);
+
+// {"me", "guilds", "dms", "users", "friends", "presence", "voice", "reads", "calls", "my_voice"}; caller frees
+char *chat_tree_json(void); // with "version": chat_tree_version() when it was made, and "next": the first event not in it
+// Goes up with what the app can only learn from the tree: not with messages, voice states and presences, which
+// come as events while it listens. -1 before READY.
+long chat_tree_version(void);
+// The account's id into out. 0 until READY: the "not signed in" check of the voice routes.
+int chat_me_id(char *out, size_t cap);
+// 1 when a call exists in this DM (ringing or running), from the calls entries.
+int chat_call_active(const char *channel_id);
+// People in one server's voice channels we have no name for, up to max; each is given out once.
+int chat_take_nameless(char guild[32], char (*ids)[24], int max);
+void chat_log_room(const char *guild_id, const char *channel_id); // what we know of a voice channel before asking for it
+// The call in channel_id for the in-game overlay: its name (the room, a group DM's name, or
+// the other person) into name, and the others in it (not us) into out. Returns how many.
+typedef struct {
+    char id[24];
+    char name[64];
+    char avatar[40]; // the avatar hash, "" for Discord's default picture
+    int muted, deaf; // self or server
+} chat_person;
+int chat_call_people(const char *channel_id, char *name, size_t name_cap, chat_person *out, int max);
+// Where a message worth an alert goes (not quiet, not muted), and a ring: who and where,
+// what, the sender's avatar URL, urgent for a ring. main.c: app_alert (notify.h).
+// urgent 2: news of the call we are in (joined, left, screen share).
+void chat_set_alert(void (*sink)(const char *context, const char *text, const char *icon, int urgent));
+// The same, which also ends when the tree has news since seen; the reply has the "tree" news count.
+char *chat_changes_json(long since, long seen, int wait_ms);
+char *chat_events_json(long since, int wait_ms); // {"next":N, "events":[...]}; waits up to wait_ms for one; caller frees
+#ifndef __PROSPERO__
+// Host regression hook, called under the chat mutex immediately before a poll waits.
+// The hook must not call chat functions. NULL disables it.
+void chat_test_set_wait_hook(void (*hook)(void));
+#endif
+
+// Every new, edited or deleted message after the tree took it (gateway thread, no lock held; d is only
+// valid during the call). mention: a new message that counts as a mention (we are mentioned, or a DM).
+void chat_set_message_sink(void (*sink)(const char *type, cJSON *d, int mention));
+// Where a channel is, for the in-game overlay: the server's name ("" for a DM), the channel's name (a DM:
+// the other person, or the group's name), voice for a voice channel's own text chat, and for a one-to-one
+// DM the person's id and avatar hash. 0 when the channel is not in the tree.
+typedef struct {
+    char server[64], name[64];
+    int dm, voice;
+    char user[24], avatar[40];
+} chat_place;
+int chat_place_of(const char *channel_id, chat_place *out);
+// The colour of the highest coloured role among roles (an array of ids), 0 for none.
+int chat_member_color(const char *guild_id, const cJSON *roles);
+void chat_role_name(const char *guild_id, const char *role_id, char *out, size_t cap);
+// [{"name", "color"}] for those ids, highest first; the caller frees it.
+cJSON *chat_roles(const char *guild_id, const cJSON *ids);
+// The largest file, in MiB, this account can send there (Nitro, the server's boosts).
+int chat_upload_limit(const char *channel_id);
+// A message object (REST or gateway) as the overlay lists it: plain text (mentions as names), the sender,
+// the time, and mine: it mentions the account (not our own message). 0 for what is not a plain message.
+typedef struct {
+    char id[24], channel[24], author[24], name[48], avatar[40], text[8192]; // R20-16: full standard Discord message (2000 Unicode characters)
+    time_t at;
+    int mine;
+} chat_msg;
+int chat_msg_read(cJSON *m, chat_msg *out);
+
+// R20-17: bounded destination page. Current server's visible text channels,
+// followed by eight most recent chats/DMs outside it. Returns rows copied.
+typedef struct { char chan[24], title[72], sub[72]; int readonly; } chat_target;
+int chat_target_page(const char *context, const char *fallback, int offset,
+                     chat_target *out, int cap, int *total);

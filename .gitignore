@@ -1,0 +1,15 @@
+# build output and downloads
+/build/
+/.deps/
+*.o
+*.elf
+*.pkg
+
+# made for the cold-start test from the program built for the console
+/app/assets/ingame.z
+
+# anything taken from a console: logs, sessions, captures
+*.pcap
+*.har
+token
+.DS_Store
