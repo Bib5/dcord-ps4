@@ -157,6 +157,11 @@ With the console on and its FTP server too, `PS4_HOST=<address> python3 ps4/ui/p
 - [PSCordia](https://github.com/sedsujim/PSCordia): a separate native client with voice in games.
 - [ps4-discord-voice](https://github.com/OSurivO/ps4-discord-voice): voice in games, controlled from a web page.
 
+## Contact
+
+- Something does not work: [open an issue](https://github.com/Bib5/dcord-ps4/issues) with your firmware, your GoldHEN version and the game's CUSA code.
+- Questions, or you want to test it on another firmware: `chizda` on Discord.
+
 ## Credits and licence
 
 - [dcord](https://github.com/abhi245y/dcord) by abhi245y: the Discord core, the voice engine and the screens. The name is used with his permission (24 Dec 2026), on the understanding that this port says plainly that it is the PS4 one.
