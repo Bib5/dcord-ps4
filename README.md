@@ -6,7 +6,7 @@
 
 **This port is vibecoded:** an AI (Claude) wrote the PS4 code, and one person tested it on a real console.
 
-[Install](#install) · [What works](#what-works) · [How it works](#how-it-works) · [Measurements](docs/MEASUREMENTS.md) · [Build](#build)
+**[Download](https://github.com/Bib5/dcord-ps4/releases/latest)** · [Install](#install) · [What works](#what-works) · [How it works](#how-it-works) · [Measurements](docs/MEASUREMENTS.md) · [Build](#build)
 
 </div>
 
@@ -64,9 +64,11 @@ If a game crashes right after the plugin loads, the app remembers it and waits l
 
 ## Install
 
-1. In GoldHEN, turn on **Enable PayLoader Server**. The app needs it for calls in games.
-2. Install the `.pkg` with Package Installer.
-3. Open Dcord PS4 and sign in with your password and 2FA code, or with a QR code. Discord may ask for a captcha. The app cannot show one, so try the other way to sign in.
+1. Download the `.pkg` file from the [latest release](https://github.com/Bib5/dcord-ps4/releases/latest), under **Assets**.
+2. Put it on a USB stick, or copy it to `/data/pkg` with GoldHEN's FTP server (that is how it was tested).
+3. In GoldHEN, turn on **Enable PayLoader Server**. The app needs it for calls in games.
+4. Install the `.pkg` with Package Installer.
+5. Open Dcord PS4 and sign in with your password and 2FA code, or with a QR code. Discord may ask for a captcha. The app cannot show one, so try the other way to sign in.
 
 After an update, just open Dcord: it asks the old background program to end, waits until nothing of it is left, and starts the new one. A call that is on at that moment ends. (Tested on a Mac, inside another process; not on a console yet. If the old one does not leave, Dcord tells you to restart the console.)
 
