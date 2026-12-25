@@ -4,7 +4,7 @@
 #include "app_core.h"
 #ifndef DCORD_INSIDE
 #include "bench.hpp"
-#include "capture_probe.hpp"
+#include "screen_lab.hpp"
 #endif
 #include "dcord_test.h"
 #include "core_link.h"
@@ -242,18 +242,7 @@ int main()
     // Asked from the computer, only once. Not access(): in the app it says that the file does not exist.
     if (unlink(DATA_ROOT "/ps4-discord-ui/bench") == 0)
         sys::log("measurement: %d", ps4::bench(assets, data_root + "/bench-data", DATA_ROOT "/ps4-discord-bench.txt"));
-    // The plugin watches what a game gives libSceVideoOut only if the second app was the last one opened.
-#ifdef DCORD_TEST
-    if (const int mark = open(DATA_ROOT "/ps4-discord-screen", O_WRONLY | O_CREAT | O_TRUNC, 0644); mark >= 0)
-        close(mark);
-    // What the console has for capturing and encoding a picture. Only when asked from the computer (push.py
-    // test capture): the app ended right here, both times it was started on the console (25.12.2026).
-    Task capture([]
-                 {
-                     if (unlink(DATA_ROOT "/ps4-discord-ui/capture") == 0)
-                         ps4::capture_probe(DATA_ROOT "/ps4-discord" DCORD_TAG "-capture.txt");
-                 });
-#else
+#ifndef DCORD_TEST // the plugin watches the game's picture only if the second app was the last one opened
     unlink(DATA_ROOT "/ps4-discord-screen");
 #endif
 #endif
@@ -345,6 +334,10 @@ int main()
     devices.wait();
     if (!opened)
         sys::quit();
+#if defined DCORD_TEST && !defined DCORD_INSIDE
+    std::uint32_t *const pictures[2] = {video.picture(0), video.picture(1)};
+    Task lab([&] { ps4::screen_lab(video.handle(), pictures, DATA_ROOT "/ps4-discord" DCORD_TAG "-screen.txt", DATA_ROOT "/ps4-discord-screen", DATA_ROOT "/ps4-discord-ui/lab"); });
+#endif
     ps5::AudioOut audio_out, call_out; // they stop after what they play
     std::atomic<bool> own_port{false}; // the call has its own output
     ps5::VoiceAudio voice;

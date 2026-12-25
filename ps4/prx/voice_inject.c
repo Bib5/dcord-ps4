@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The plugin loaded into the game: reads PCM from a shared file and plays it through AudioOut
+// v17: the probe also sees the pictures a game sends through the graphics chip, finds where they are and
+//      keeps three of them, as they lie in memory (shot.h); on a thread of its own, away from the sound
 // v16: the probe on the screen only when the test app asked for it, and it lets go of the game's
 //      functions as soon as it has seen what there is to see
 // v15: the probe on the screen, towards sharing it: what the game gives libSceVideoOut (screen.h)
@@ -31,6 +33,7 @@
 #include "hook.h"
 #include "keys.h"
 #include "screen.h"
+#include "shot.h"
 
 #define LOG_PATH    "/data/ps4-discord-inject-prx.txt"
 #define VOICE_PATH  "/data/ps4-discord-voice.pcm"
@@ -114,6 +117,21 @@ static void *find(const char *lib, const char *name) {
     int h = (int)sceKernelLoadStartModule(lib, 0, NULL, 0, NULL, NULL);
     int rc = h < 0 ? h : sceKernelDlsym(h, name, &p);
     if (rc < 0 || !p) { mic_log(name, rc); return NULL; }
+    return p;
+}
+
+// A function of a library that the game has loaded itself; nothing is loaded for it.
+static void *find_loaded(const char *lib, const char *name) {
+    static OrbisKernelModule all[256];
+    size_t n = 0;
+    void *p = NULL;
+    if (sceKernelGetModuleList(all, 256, &n) != 0) return NULL;
+    for (size_t i = 0; i < n && i < 256 && !p; i++) {
+        OrbisKernelModuleInfo info;
+        memset(&info, 0, sizeof info);
+        info.size = sizeof info;
+        if (sceKernelGetModuleInfo(all[i], &info) == 0 && strcmp(info.name, lib) == 0) sceKernelDlsym(all[i], name, &p);
+    }
     return p;
 }
 
@@ -210,9 +228,8 @@ static void keys_poll(void) {
 
 // ---- the probe on the screen, towards sharing it to Discord: what the game gives libSceVideoOut.
 // The functions are looked up at run time, as the microphone's are, so nothing of ours is added to
-// the plugin's imports and a game without the library only loses the probe. Nothing is read from
-// inside the buffers: only their addresses and the numbers the game passes.
-enum { WATCH = 3 };
+// the plugin's imports and a game without the library only loses the probe.
+enum { WATCH = 5, FLIPS = 2 }; // from FLIPS on: the three ways a game sends a picture
 static screen_probe g_screen;
 static hook g_watch[WATCH];
 static int g_watching, g_attribute2;
@@ -220,6 +237,11 @@ static void (*g_set_attribute)(void *, uint32_t, uint32_t, uint32_t, uint32_t, u
 static int (*g_register_buffers)(int, int, void *const *, int, const void *);
 static int (*g_submit_flip)(int, int, uint32_t, int64_t);
 static int (*g_flip_status)(int, OrbisVideoOutFlipStatus *);
+static int (*g_gnm_flip)(uint32_t, uint32_t **, uint32_t *, void **, uint32_t *, uint32_t, uint32_t, uint32_t, int64_t);
+static int (*g_gnm_flip_work)(uint32_t, uint32_t, uint32_t **, uint32_t *, void **, uint32_t *, uint32_t, uint32_t, uint32_t, int64_t);
+static shot_place g_place;         // from the second app: where libSceVideoOut keeps the addresses
+static shot_targets g_targets;     // what the commands before the last flip we caught draw into
+static volatile int g_targets_new; // written by the game's thread, read by ours after this
 
 // The hooks are the one-shot kind of hook.h: the game's call puts the function back before it goes
 // on, and the plugin's thread sets it again a second later. A hook that stayed on would have to
@@ -230,7 +252,7 @@ static int (*g_flip_status)(int, OrbisVideoOutFlipStatus *);
 // Once one of them has told us what it had to tell, it is not set again: the console's own counter
 // gives the flips, and the attribute and the buffers are asked for when the game starts. The fewer
 // times the first bytes of a function of the system are written while the game runs, the better.
-static int g_caught[WATCH];
+static int g_caught[WATCH], g_can[WATCH];
 static void on_attribute(void *attribute, uint32_t format, uint32_t tiling, uint32_t aspect, uint32_t width, uint32_t height, uint32_t pitch) {
     hook_drop(&g_watch[0]);
     g_caught[0] = 1;
@@ -252,6 +274,129 @@ static int on_flip(int handle, int index, uint32_t mode, int64_t arg) {
     return rc;
 }
 
+// What the console lets the processor read of the memory from here on, in bytes; 0 if nothing.
+static uint64_t may_read_up_to(uint64_t at, OrbisKernelVirtualQueryInfo *info) {
+    memset(info, 0, sizeof *info);
+    if (!at || sceKernelVirtualQuery((void *)at, 0, info, sizeof *info) != 0 || !(info->unk04 & 1)) return 0; // unk04: what is allowed, 1 = the processor reads
+    return (uint64_t)info->unk02 - at; // unk02: where the region ends
+}
+static int may_read(uint64_t at, uint64_t bytes) {
+    OrbisKernelVirtualQueryInfo info;
+    return may_read_up_to(at, &info) >= bytes;
+}
+
+// The commands are read on the game's own thread, while they are sure to be there; it is the one moment that
+// costs the game something, and it comes three times in all (SHOTS).
+static void commands_seen(uint32_t count, uint32_t **at, const uint32_t *bytes) {
+    if (g_targets_new || !at || !bytes) return;
+    memset(&g_targets, 0, sizeof g_targets);
+    for (uint32_t i = 0; i < count && i < 16; i++)
+        if (may_read((uint64_t)at[i], bytes[i])) shot_commands(&g_targets, at[i], bytes[i] / 4);
+    g_targets_new = 1;
+}
+static int on_gnm_flip(uint32_t count, uint32_t **d, uint32_t *dn, void **c, uint32_t *cn, uint32_t handle, uint32_t index, uint32_t mode, int64_t arg) {
+    hook_drop(&g_watch[3]);
+    g_caught[3] = 1;
+    commands_seen(count, d, dn);
+    const int rc = g_gnm_flip(count, d, dn, c, cn, handle, index, mode, arg);
+    screen_flipped(&g_screen, (int32_t)handle, (int32_t)index, rc);
+    return rc;
+}
+static int on_gnm_flip_work(uint32_t work, uint32_t count, uint32_t **d, uint32_t *dn, void **c, uint32_t *cn, uint32_t handle, uint32_t index, uint32_t mode, int64_t arg) {
+    hook_drop(&g_watch[4]);
+    g_caught[4] = 1;
+    commands_seen(count, d, dn);
+    const int rc = g_gnm_flip_work(work, count, d, dn, c, cn, handle, index, mode, arg);
+    screen_flipped(&g_screen, (int32_t)handle, (int32_t)index, rc);
+    return rc;
+}
+
+// ---- the pictures themselves: three, some seconds apart, each found another way if there is more than one.
+enum { SHOTS = 3, SHOT_BYTES = 1920 * 1088 * 4 };
+#define SHOT_PATH "/data/ps4-discord-shot-0.bin"
+
+static uint32_t readable(uint64_t at, OrbisKernelVirtualQueryInfo *info) {
+    const uint64_t left = may_read_up_to(at, info);
+    return left < SHOT_BYTES ? (uint32_t)left : SHOT_BYTES;
+}
+static uint64_t kept_by_the_library(int index) {
+    OrbisKernelModuleInfo info;
+    memset(&info, 0, sizeof info);
+    info.size = sizeof info;
+    const int lib = (int)sceKernelLoadStartModule("libSceVideoOut.sprx", 0, NULL, 0, NULL, NULL); // it is loaded: this only gives its number
+    if (g_place.magic != SHOT_PLACE_MAGIC || g_place.segment > 3 || index < 0 || index > 15 || lib < 0 || sceKernelGetModuleInfo(lib, &info) != 0) return 0;
+    const uint64_t from = g_place.offset + (uint64_t)index * g_place.step;
+    if (from + 8 > info.segmentInfo[g_place.segment].size) return 0;
+    uint64_t at;
+    memcpy(&at, (const char *)info.segmentInfo[g_place.segment].address + from, sizeof at);
+    return at;
+}
+static void shot_take(int number) {
+    static uint8_t piece[65536];
+    const int index = g_screen.current >= 0 ? g_screen.current : g_screen.buffer;
+    const shot_target *const drawn = g_targets_new && g_targets.seen ? &g_targets.last[(g_targets.seen - 1) % SHOT_TARGETS] : NULL;
+    const struct { const char *how; uint64_t at; } ways[3] = {
+        {"registered", index >= g_screen.first && index - g_screen.first < SCREEN_BUFFERS ? g_screen.at[index - g_screen.first] : 0},
+        {"the library's", kept_by_the_library(index)},
+        {"drawn into", drawn ? drawn->at : 0}};
+    char line[SCREEN_REPORT];
+    screen_text t = {line, 0, (int32_t)sizeof line};
+    screen_text_add(&t, "shot ");
+    screen_text_signed(&t, number);
+    screen_text_add(&t, ": picture ");
+    screen_text_signed(&t, index);
+    if (drawn) {
+        screen_text_add(&t, ", pitch ");
+        screen_text_num(&t, drawn->pitch);
+        screen_text_add(&t, " info ");
+        screen_text_hex(&t, drawn->info);
+        screen_text_add(&t, " attrib ");
+        screen_text_hex(&t, drawn->attrib);
+        screen_text_add(&t, " of ");
+        screen_text_num(&t, g_targets.seen);
+    }
+    int good[3], n = 0;
+    OrbisKernelVirtualQueryInfo info;
+    for (int i = 0; i < 3; i++) {
+        if (!ways[i].at) continue;
+        const uint32_t room = readable(ways[i].at, &info);
+        screen_text_add(&t, "; ");
+        screen_text_add(&t, ways[i].how);
+        screen_text_add(&t, " ");
+        screen_text_hex(&t, ways[i].at);
+        screen_text_add(&t, " may ");
+        screen_text_hex(&t, (uint32_t)info.unk04);
+        screen_text_add(&t, " type ");
+        screen_text_signed(&t, info.unk05);
+        screen_text_add(&t, " room ");
+        screen_text_num(&t, room);
+        if (room) good[n++] = i;
+    }
+    if (n) {
+        const uint64_t at = ways[good[number % n]].at;
+        const uint32_t room = readable(at, &info);
+        char path[] = SHOT_PATH;
+        path[sizeof SHOT_PATH - 6] = (char)('0' + number);
+        const int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        uint32_t done = 0;
+        while (fd >= 0 && done < room) {
+            const uint32_t now = room - done < sizeof piece ? room - done : (uint32_t)sizeof piece;
+            memcpy(piece, (const void *)(at + done), now);
+            if (write(fd, piece, now) != (ssize_t)now) break;
+            done += now;
+            sceKernelUsleep(1000); // the game goes first
+        }
+        if (fd >= 0) close(fd);
+        screen_text_add(&t, "; kept ");
+        screen_text_num(&t, done);
+        screen_text_add(&t, " bytes of ");
+        screen_text_add(&t, ways[good[number % n]].how);
+    } else
+        screen_text_add(&t, "; no picture to read");
+    line[t.n] = 0;
+    log_line(line);
+}
+
 // On the plugin's own thread: the pages of the functions have to be made writable, which a hook of
 // the game's thread may not do.
 static void screen_start(void) {
@@ -263,6 +408,7 @@ static void screen_start(void) {
         log_line("screen: the probe was not asked for; libSceVideoOut is left alone");
         return;
     }
+    if (read(asked, &g_place, sizeof g_place) != sizeof g_place) g_place.magic = 0;
     close(asked);
     g_set_attribute = find("libSceVideoOut.sprx", "sceVideoOutSetBufferAttribute");
     g_register_buffers = find("libSceVideoOut.sprx", "sceVideoOutRegisterBuffers");
@@ -272,31 +418,38 @@ static void screen_start(void) {
     // from other people's work on the console, so the probe says whether the firmware has it and
     // leaves it alone: passing a call of a game on with the wrong arguments would be its end.
     g_attribute2 = find("libSceVideoOut.sprx", "sceVideoOutSetBufferAttribute2") != NULL;
-    void *const from[WATCH] = {(void *)g_set_attribute, (void *)g_register_buffers, (void *)g_submit_flip};
-    void *const to[WATCH] = {(void *)on_attribute, (void *)on_register, (void *)on_flip};
-    g_watching = 1;
-    for (int i = 0; i < WATCH && g_watching; i++) {
+    static const char *const gnm[] = {"libSceGnmDriverForNeoMode.sprx", "libSceGnmDriver.sprx"}; // the first one on a PS4 Pro
+    for (int i = 0; i < 2 && !g_gnm_flip_work; i++) {
+        g_gnm_flip = find_loaded(gnm[i], "sceGnmSubmitAndFlipCommandBuffers");
+        g_gnm_flip_work = find_loaded(gnm[i], "sceGnmSubmitAndFlipCommandBuffersForWorkload");
+    }
+    void *const from[WATCH] = {(void *)g_set_attribute, (void *)g_register_buffers, (void *)g_submit_flip, (void *)g_gnm_flip, (void *)g_gnm_flip_work};
+    void *const to[WATCH] = {(void *)on_attribute, (void *)on_register, (void *)on_flip, (void *)on_gnm_flip, (void *)on_gnm_flip_work};
+    for (int i = 0; i < WATCH; i++) { // one that cannot be watched is left alone
         const uintptr_t page = (uintptr_t)from[i] & ~(uintptr_t)0x3fff;
-        g_watching = hook_prepare(&g_watch[i], from[i], to[i]) == 0 && sceKernelMprotect((void *)page, 0x4000, 7) == 0;
+        g_can[i] = from[i] && hook_prepare(&g_watch[i], from[i], to[i]) == 0 && sceKernelMprotect((void *)page, 0x4000, 7) == 0;
+        g_caught[i] = !g_can[i];
+        g_watching |= g_can[i] << i;
     }
     char line[SCREEN_REPORT];
     screen_text t = {line, 0, (int32_t)sizeof line};
-    screen_text_add(&t, g_watching ? "screen: the probe watches the game" : "screen: the probe is not watching");
+    screen_text_add(&t, g_watching ? "screen: the probe watches the game, functions " : "screen: the probe is not watching");
+    screen_text_hex(&t, (uint32_t)g_watching);
+    screen_text_add(&t, g_place.magic == SHOT_PLACE_MAGIC ? ", knows the library's place" : ", without the library's place");
     screen_text_add(&t, g_attribute2 ? ", the firmware has attribute2" : ", the firmware has no attribute2");
     line[t.n] = 0;
     log_line(line);
 }
 
-// Once a second, from the plugin's own thread: what the console says about the port, the hooks set
+// Once a second, from the probe's own thread: what the console says about the port, the hooks set
 // again for the game's next call, and the line for the log.
 static void screen_tell(void) {
-    static uint32_t when, began;
+    static uint32_t began, seen, shots;
+    static const uint32_t shot_at[SHOTS] = {5000, 15000, 40000}; // after the first flip we caught
     static int let_go;
-    if (!g_watching) return;
     const uint32_t now = (uint32_t)(sceKernelGetProcessTime() / 1000);
-    if (when && now - when < SCREEN_SECOND_MS) return;
-    when = now;
     if (!began) began = now;
+    if (!seen && g_screen.handle >= 0) seen = now;
     if (g_flip_status && g_screen.handle >= 0) {
         OrbisVideoOutFlipStatus status = {0};
         const int rc = g_flip_status(g_screen.handle, &status);
@@ -304,6 +457,11 @@ static void screen_tell(void) {
     }
     // After a minute a game has long since asked for its buffers: whatever has not been caught by
     // then is given back, and from there on the probe only reads the console's counter.
+    if (seen && shots < SHOTS && now - seen >= shot_at[shots]) {
+        shot_take((int)shots++);
+        g_targets_new = 0;
+        for (int i = FLIPS; i < WATCH && shots < SHOTS; i++) g_caught[i] = !g_can[i]; // the next one wants fresh commands
+    }
     if (!let_go && now - began > 60000) {
         let_go = 1;
         for (int i = 0; i < WATCH; i++)
@@ -319,7 +477,7 @@ static void screen_tell(void) {
 static int setup(void) {
     unlink(MIC_LOG);
     g_log_fd = open(LOG_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    prx_log(g_hooked ? "=== VOICE INJECT PRX v16, from a thread of the game ===" : "=== VOICE INJECT PRX v16, direct ===");
+    prx_log(g_hooked ? "=== VOICE INJECT PRX v17, from a thread of the game ===" : "=== VOICE INJECT PRX v17, direct ===");
 
     // If we started the sound first, the game would get "already started" when it does.
     int waits = 0;
@@ -353,11 +511,23 @@ static void cpu_log(const char *what) {
     before = us;
 }
 
+static void *screen_thread(void *arg) {
+    (void)arg;
+    scePthreadDetach(scePthreadSelf());
+    screen_start();
+    while (g_running && g_watching) {
+        screen_tell();
+        sceKernelUsleep(SCREEN_SECOND_MS * 1000);
+    }
+    return NULL;
+}
+
 static void *voice_thread(void *arg) {
     (void)arg;
     scePthreadDetach(scePthreadSelf()); // does not hold up the game's exit
     if (setup() != 0) return NULL;
-    screen_start();
+    OrbisPthread screen;
+    prx_logrc("screen_thread_create", scePthreadCreate(&screen, NULL, screen_thread, NULL, "discord_screen"));
     static int16_t held[HELD][GRAIN * CHANNELS], silence[GRAIN * CHANNELS];
     int held_n = 0, held_at = 0; // the grains read at once, how many were played
     uint32_t read_pos = 0, last_seen = 0, live_at = 0, idle = 0;
@@ -369,7 +539,6 @@ static void *voice_thread(void *arg) {
     prx_log("thread: start");
 
     while (g_running) {
-        screen_tell();
         // The file is read only when what we have runs out: the engine writes 3-4 grains at once.
         if (held_at == held_n && g_voice_fd >= 0) {
             uint32_t write_pos = last_seen;
@@ -471,7 +640,7 @@ int module_stop(size_t args, const void *argp) {
     // A hook of the probe that is still set would send the game to where the plugin used to be.
     if (g_watching) {
         g_watching = 0;
-        for (int i = 0; i < WATCH; i++) hook_drop(&g_watch[i]);
+        for (int i = 0; i < WATCH; i++) if (g_can[i]) hook_drop(&g_watch[i]);
     }
     // Close port first — unblocks sceAudioOutOutput in thread
     if (g_port >= 0) {

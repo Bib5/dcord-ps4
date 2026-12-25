@@ -32,6 +32,8 @@ class Video
     // pieces that differ from what that picture had are drawn. Nothing happens (shown: false) when it is what
     // is on the screen already. as_small: into one of 1280 x 720.
     bool show(hui::gfx::Renderer &renderer, bool &shown, bool as_small = false);
+    int handle() const { return handle_; }
+    std::uint32_t *picture(int i) const { return large_.at[i]; } // for the second app's measurements
     std::int64_t waited() const { return waited_; } // us, for the picture before, in the last show()
     bool shows_small() const { return small_front_; }
 

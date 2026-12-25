@@ -19,6 +19,9 @@ Versions and checksums are in `ps4/deps.sh` and `ps4/dave.sh`. The full licence 
 | [stb](https://github.com/nothings/stb) | see `app/src/third_party/stb` | MIT or public domain |
 | [OpenOrbis toolchain](https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain) | 0.5.4 | GPL-3.0 |
 
+How a game's picture lies in memory, and which functions a game sends it with (`ps4/prx/shot.h`), was written
+after [PS4 Ambilight](https://github.com/mitchshimy/PS4-Ambilight) by mitchshimy, GPL-3.0.
+
 The emoji are [Twemoji 15.1.0](https://github.com/jdecked/twemoji), CC-BY 4.0. The pictures were
 packed again, without changes to them. The fonts and sounds are listed in
 [`app/THIRD_PARTY_NOTICES.md`](../app/THIRD_PARTY_NOTICES.md).

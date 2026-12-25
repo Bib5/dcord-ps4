@@ -73,6 +73,9 @@ $(B)/dave_test: $(DAVE_LIBS) $(DAVE_TEST_OBJ) $(B)/dave/dave_session.o $(B)/dave
 # The voice codec: what of its noise can be heard, and mono voices decoded once.
 $(B)/codec_test: $(DAVE_LIBS) $(DAVE_TEST_OBJ) $(B)/core/ps4/tests/codec.c.o
 	@echo "LD $@"; $(HOST_CXX) -o $@ $(filter %.o,$^) $(DAVE_LIBS)
+# dcord's own test of the side that sends a stream (src/stream.c), with everything around it simulated.
+$(B)/golive_test: tests/golive.c src/stream.c src/broadcast.h src/capture_proto.h $(filter %/src/voice_proto.c.o $(B)/core/$(CJSON)/% $(B)/core/$(MBED)/%,$(CORE_OBJ))
+	@echo "LD $@"; $(HOST_CC) -std=gnu11 -g -O1 -Wall -Wextra -Isrc -I$(DAVE)/include -I$(MBED)/include -I$(CJSON) '-DMBEDTLS_USER_CONFIG_FILE="$(CORE_CONFIG)"' -o $@ $< $(filter %.o,$^)
 $(B)/dave/dave_session.o: tests/dave_session.c
 	@mkdir -p $(@D)
 	@$(HOST_CC) $(CORE_FLAGS) -Itests -c $< -o $@
@@ -258,7 +261,7 @@ $(B)/leave_test: ps4/tests/leave.c $(B)/leave/wrapped.dylib $(B)/leave/plain.dyl
 $(B)/core_link_test: ps4/tests/core_link.c ps4/ui/core_link.c ps4/ui/core_key.c
 	@mkdir -p $(@D)
 	@echo "LD $@"; $(HOST_CC) -g -Wall -Wextra -fsanitize=address -Isrc -Ips4/ui -I$(MBED)/include -I$(CJSON) -o $@ $< ps4/ui/core_key.c -lz
-TESTS := app_link $(addsuffix _test,app_main big_account changes codec core_link dave files film fonts goodbye heap http_keep ingame inside json_trim kept leave lists login look markdown member_list members mic mixer ogg_opus \
+TESTS := app_link $(addsuffix _test,app_main big_account changes codec core_link dave files film fonts golive goodbye heap http_keep ingame inside json_trim kept leave lists login look markdown member_list members mic mixer ogg_opus \
 	recall resident resume roots rtp_in small start stream_view video_dec voice_note watch clip) scroll
 .PHONY: tests
 tests: $(TESTS:%=$(B)/%) $(B)/bench build/usage/talk.ogg $(B)/clips/ready $(B)/movie.h264 $(B)/streams/sps.txt

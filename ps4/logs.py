@@ -13,7 +13,7 @@ LOGS = {
     "app": "/data/ps4-discord-app.txt",
     "app, as a part of Orbita": "/data/ps4-discord-inside-app.txt",
     "app (test)": "/data/ps4-discord-test-app.txt",
-    "what the console has for capture": "/data/ps4-discord-test-capture.txt",
+    "reading a picture": "/data/ps4-discord-test-screen.txt",
     "background program": "/data/ps4-discord-background.txt",
     "background program, the run before": "/data/ps4-discord-background-before.txt",
     "game plugin": "/data/ps4-discord-inject-prx.txt",
