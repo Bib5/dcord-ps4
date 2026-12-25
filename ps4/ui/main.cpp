@@ -336,7 +336,7 @@ int main()
         sys::quit();
 #if defined DCORD_TEST && !defined DCORD_INSIDE
     std::uint32_t *const pictures[2] = {video.picture(0), video.picture(1)};
-    Task lab([&] { ps4::screen_lab(video.handle(), pictures, DATA_ROOT "/ps4-discord" DCORD_TAG "-screen.txt", DATA_ROOT "/ps4-discord-screen", DATA_ROOT "/ps4-discord-ui/lab"); });
+    Task lab([&] { ps4::screen_lab(video.handle(), pictures, DATA_ROOT "/ps4-discord" DCORD_TAG "-screen.txt", DATA_ROOT "/ps4-discord-screen"); });
 #endif
     ps5::AudioOut audio_out, call_out; // they stop after what they play
     std::atomic<bool> own_port{false}; // the call has its own output

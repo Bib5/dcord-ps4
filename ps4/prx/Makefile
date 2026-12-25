@@ -19,7 +19,7 @@ OBJS    := $(BDIR)/crtprx.o $(BDIR)/voice_inject.o
 .PHONY: all tests clean
 
 all: $(BDIR)/voice_inject.prx
-tests: $(BDIR)/hook_test $(BDIR)/keys_test $(BDIR)/screen_test $(BDIR)/shot_test
+tests: $(BDIR)/hook_test $(BDIR)/keys_test $(BDIR)/shot_test
 
 $(BDIR):
 	mkdir -p $(BDIR)
@@ -36,10 +36,6 @@ $(BDIR)/hook_test: ps4/tests/hook.c ps4/prx/hook.h | $(BDIR)
 $(BDIR)/keys_test: ps4/tests/keys.c ps4/prx/keys.h | $(BDIR)
 	cc -Wall -Wextra -fsanitize=address,undefined -o $@ $<
 	$@
-# The probe on the screen: what it remembers and the lines it writes, without a console.
-$(BDIR)/screen_test: ps4/tests/screen.c ps4/prx/screen.h | $(BDIR)
-	cc -Wall -Wextra -fsanitize=address,undefined -o $@ $<
-	$@
 # The picture out of the graphics chip's memory: the console's own instructions, through Rosetta.
 $(BDIR)/shot_test: ps4/tests/shot.c ps4/prx/shot.h | $(BDIR)
 	cc -arch x86_64 -msse4.1 -O1 -Wall -Wextra -fsanitize=address,undefined -o $@ $<
@@ -47,7 +43,7 @@ $(BDIR)/shot_test: ps4/tests/shot.c ps4/prx/shot.h | $(BDIR)
 # What the probe kept (/data/ps4-discord-shot-N.bin), as a picture: shot_view <file> <pitch> <height> [bgr] > picture.ppm
 $(BDIR)/shot_view: ps4/tests/shot_view.c ps4/prx/shot.h | $(BDIR)
 	cc -O2 -Wall -Wextra -o $@ $<
-$(BDIR)/voice_inject.o: ps4/prx/voice_inject.c ps4/prx/hook.h ps4/prx/keys.h ps4/prx/screen.h ps4/prx/shot.h $(BDIR)/hook_test $(BDIR)/keys_test $(BDIR)/screen_test $(BDIR)/shot_test | $(BDIR)
+$(BDIR)/voice_inject.o: ps4/prx/voice_inject.c ps4/prx/hook.h ps4/prx/keys.h ps4/prx/line.h ps4/prx/shot.h $(BDIR)/hook_test $(BDIR)/keys_test $(BDIR)/shot_test | $(BDIR)
 	$(CC) $(CFLAGS) -o $@ $<
 
 $(BDIR)/voice_inject.elf: $(OBJS)

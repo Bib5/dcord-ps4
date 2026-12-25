@@ -98,7 +98,7 @@ $(B)/core/ps4/prx/ingame.c.o: build/prx/voice_inject.prx
 # Its version is the time it was compiled: whatever changes in the program, it is another version.
 $(B)/core/ps4/prx/ingame.c.o: $(filter-out %/ingame.c.o,$(INGAME_OBJ))
 endif
-build/prx/voice_inject.prx: ps4/prx/voice_inject.c ps4/prx/hook.h ps4/prx/keys.h ps4/prx/screen.h ps4/prx/crtprx.c
+build/prx/voice_inject.prx: ps4/prx/voice_inject.c ps4/prx/hook.h ps4/prx/keys.h ps4/prx/line.h ps4/prx/shot.h ps4/prx/crtprx.c
 	$(MAKE) -f ps4/prx/Makefile PS4= TITLE= $@
 $(B)/ingame_test: ps4/tests/ingame.c ps4/prx/ingame.c ps4/prx/guest.c ps4/prx/heap.c $(B)/ps4/prx/mic_up.cpp.o ps4/log_ps4.c
 	@mkdir -p $(@D)

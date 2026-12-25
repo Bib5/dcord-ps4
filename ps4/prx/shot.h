@@ -70,45 +70,39 @@ static inline void shot_half(const uint8_t *from, uint32_t pitch, uint32_t width
 }
 #endif
 
-// ---- where the picture is, from the commands a game sends to the graphics chip: each says what it draws into
-// (CB_COLOR0_BASE and the registers after it), and the last one before a flip is the picture that is flipped.
-typedef struct { uint64_t at; uint32_t pitch, info, attrib; } shot_target;
-enum { SHOT_TARGETS = 6 };
-typedef struct { shot_target last[SHOT_TARGETS]; uint32_t seen; } shot_targets; // the newest at (seen - 1) % SHOT_TARGETS
-
-static inline void shot_commands(shot_targets *t, const uint32_t *p, uint32_t words)
+// ---- the graphics chip copies the picture into ordinary memory. The processor reads the chip's own memory 16
+// bytes at a time and waits for each: 177 ms for a picture (measured on the console, 25.12.2026), against 4 ms
+// for shot_half once the picture is in memory that the processor's cache may hold.
+enum { SHOT_COPY_WORDS = 7 * 9 + 5, SHOT_COPY_MOST = 9 << 20 }; // for at most 9 MB
+// The commands: the copy, a megabyte at a time, and then `done` written to `label`. Returns how many words.
+static inline uint32_t shot_copy(uint32_t out[SHOT_COPY_WORDS], uint64_t from, uint64_t to, uint32_t bytes, uint64_t label, uint32_t done)
 {
-    enum { SET_CONTEXT = 0x69, BASE = 0x318, PITCH = 0x319, INFO = 0x31c, ATTRIB = 0x31d };
-    for (uint32_t i = 0; i < words;) {
-        const uint32_t head = p[i];
-        if (head >> 30 == 2) { i++; continue; } // a filler of one word
-        if (head >> 30 != 3) return;            // not a command: the end, or something we do not know
-        const uint32_t n = (head >> 16 & 0x3fff) + 1;
-        if (n > words - i - 1) return;
-        if ((head >> 8 & 0xff) == SET_CONTEXT && n >= 2) {
-            const uint32_t first = p[i + 1] & 0xffff, count = n - 1;
-            const uint32_t *const value = p + i + 2;
-            if (first <= BASE && BASE < first + count && value[BASE - first]) {
-                shot_target *now = &t->last[t->seen % SHOT_TARGETS];
-                const uint64_t at = (uint64_t)value[BASE - first] << 8;
-                if (!t->seen || t->last[(t->seen - 1) % SHOT_TARGETS].at != at) t->seen++;
-                else now = &t->last[(t->seen - 1) % SHOT_TARGETS];
-                memset(now, 0, sizeof *now);
-                now->at = at;
-            }
-            if (t->seen) {
-                shot_target *now = &t->last[(t->seen - 1) % SHOT_TARGETS];
-                if (first <= PITCH && PITCH < first + count) now->pitch = ((value[PITCH - first] & 0x7ff) + 1) * 8;
-                if (first <= INFO && INFO < first + count) now->info = value[INFO - first];
-                if (first <= ATTRIB && ATTRIB < first + count) now->attrib = value[ATTRIB - first];
-            }
-        }
-        i += n + 1;
+    enum { DMA_DATA = 0x50, WRITE_DATA = 0x37, WAIT = (int)(1u << 31), TO_MEMORY = 5 << 8, CONFIRM = 1 << 20 };
+    uint32_t n = 0;
+    if (bytes > SHOT_COPY_MOST) return 0;
+    while (bytes) {
+        const uint32_t now = bytes < 1u << 20 ? bytes : 1u << 20;
+        bytes -= now;
+        out[n++] = 3u << 30 | 5u << 16 | DMA_DATA << 8;
+        out[n++] = bytes ? 0 : (uint32_t)WAIT; // the last one: nothing after it before the copy is done
+        out[n++] = (uint32_t)from, out[n++] = (uint32_t)(from >> 32);
+        out[n++] = (uint32_t)to, out[n++] = (uint32_t)(to >> 32);
+        out[n++] = now;
+        from += now, to += now;
     }
+    out[n++] = 3u << 30 | 3u << 16 | WRITE_DATA << 8;
+    out[n++] = TO_MEMORY | CONFIRM;
+    out[n++] = (uint32_t)label, out[n++] = (uint32_t)(label >> 32);
+    out[n++] = done;
+    return n;
 }
 
-// ---- what the second app found out for the plugin, in the file by which it asks for the probe: where
-// libSceVideoOut keeps the addresses of the pictures an app has registered. The plugin comes into a game after
-// the game has done that.
-#define SHOT_PLACE_MAGIC 0x31544853u
-typedef struct { uint32_t magic, segment, offset, step; } shot_place; // step: from one picture's address to the next one's
+// Memory for that, which both the processor and the graphics chip may use, the processor through its cache.
+// A game may have taken all of one kind, so there are three.
+enum { SHOT_DIRECT = 1, SHOT_FLEXIBLE, SHOT_MAIN, SHOT_KINDS = SHOT_MAIN };
+
+// ---- what the second app found out for the plugin: where libSceVideoOut keeps the addresses of the pictures
+// that an app has registered (the plugin comes into a game after the game has done that), and with which kind of
+// memory the graphics chip's copy worked; 0: it did not.
+#define SHOT_PLACE_MAGIC 0x32544853u
+typedef struct { uint32_t magic, segment, offset, step, copy; } shot_place; // step: from one picture's address to the next one's

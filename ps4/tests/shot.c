@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A game's picture out of the graphics chip's memory (ps4/prx/shot.h), and the commands that say where it is.
+// A game's picture out of the graphics chip's memory (ps4/prx/shot.h), and the commands that copy it.
 #include "../prx/shot.h"
 #include <assert.h>
 #include <stdio.h>
@@ -65,28 +65,24 @@ static void half(int bgr)
     printf("half size, %s first: light off by at most %d, colour by at most 3\n", bgr ? "blue" : "red", worst);
 }
 
-static uint32_t set(uint32_t *p, uint32_t first, uint32_t n, const uint32_t *v)
+static void copy(void) // the commands, carried out here as the graphics chip would
 {
-    p[0] = 3u << 30 | n << 16 | 0x69 << 8, p[1] = first;
-    memcpy(p + 2, v, n * 4);
-    return n + 2;
-}
-static void commands(void)
-{
-    uint32_t p[64] = {0}, n = 0;
-    shot_targets t = {0};
-    p[n++] = 3u << 30 | 1 << 16 | 0x10 << 8, p[n++] = 0x69000000, p[n++] = 0x318; // a filler with something inside
-    p[n++] = 2u << 30;
-    n += set(p + n, 0x318, 6, (uint32_t[]){0x1234500, 1919 >> 3, 0, 0, 0xabc, 0xdef}); // base, pitch, slice, view, info, attrib
-    n += set(p + n, 0x200, 2, (uint32_t[]){1, 2});
-    n += set(p + n, 0x318, 1, (uint32_t[]){0x5550000});
-    n += set(p + n, 0x319, 1, (uint32_t[]){159});
-    shot_commands(&t, p, n);
-    assert(t.seen == 2 && t.last[0].at == 0x123450000 && t.last[0].pitch == 1920 && t.last[0].info == 0xabc && t.last[0].attrib == 0xdef);
-    assert(t.last[1].at == 0x555000000 && t.last[1].pitch == 1280);
-    for (uint32_t cut = 0; cut <= n; cut++) shot_commands(&t, p, cut); // cut short anywhere: no reading past the end
-    for (int i = 0; i < 64; i++) p[i] = (uint32_t)rand() * 2654435761u;
-    shot_commands(&t, p, 64);
+    uint32_t p[SHOT_COPY_WORDS];
+    const uint64_t from = 0x200a00000, to = 0x9ff000000, label = 0x9ffffff00;
+    for (uint32_t bytes = 4; bytes <= SHOT_COPY_MOST; bytes = bytes * 3 + 4) {
+        const uint32_t n = shot_copy(p, from, to, bytes, label, 77);
+        uint32_t done = 0, i = 0;
+        for (; i < n && (p[i] >> 8 & 0xff) == 0x50; i += 7) {
+            assert(p[i] >> 30 == 3 && (p[i] >> 16 & 0x3fff) == 5);
+            assert((p[i + 2] | (uint64_t)p[i + 3] << 32) == from + done && (p[i + 4] | (uint64_t)p[i + 5] << 32) == to + done);
+            assert(p[i + 6] && p[i + 6] < 1u << 21); // what the field holds
+            done += p[i + 6];
+            assert(p[i + 1] == (done == bytes ? 1u << 31 : 0));
+        }
+        assert(done == bytes && i + 5 == n && (p[i] >> 8 & 0xff) == 0x37 && (p[i] >> 16 & 0x3fff) == 3);
+        assert((p[i + 2] | (uint64_t)p[i + 3] << 32) == label && p[i + 4] == 77);
+    }
+    assert(shot_copy(p, from, to, SHOT_COPY_MOST, label, 1) == SHOT_COPY_WORDS && shot_copy(p, from, to, SHOT_COPY_MOST + 1, label, 1) == 0);
 }
 
 int main(void)
@@ -95,7 +91,7 @@ int main(void)
     assert(posix_memalign((void **)&tiled, 4096, W * PAD * 4) == 0);
     for (uint32_t y = 0; y < H; y++)
         for (uint32_t x = 0; x < W; x++) flat[y * W + x] = colour_at(x, y);
-    pieces(), half(0), half(1), commands();
+    pieces(), half(0), half(1), copy();
     puts("shot_test: ok");
     return 0;
 }

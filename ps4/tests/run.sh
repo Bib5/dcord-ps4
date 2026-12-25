@@ -39,7 +39,6 @@ run() { # name command...
 {
     run keys build/prx/keys_test
     run hook build/prx/hook_test
-    run screen build/prx/screen_test
     run shot build/prx/shot_test
     run ingame "$B/ingame_test"
     run goodbye "$B/goodbye_test"
