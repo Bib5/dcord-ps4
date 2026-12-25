@@ -11,6 +11,7 @@ import run
 
 LOGS = {
     "app": "/data/ps4-discord-app.txt",
+    "app, as a part of Orbita": "/data/ps4-discord-inside-app.txt",
     "app (test)": "/data/ps4-discord-test-app.txt",
     "what the console has for capture": "/data/ps4-discord-test-capture.txt",
     "background program": "/data/ps4-discord-background.txt",
