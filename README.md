@@ -6,13 +6,14 @@
 
 **This port is vibecoded:** an AI (Claude) wrote the PS4 code, and one person tested it on a real console.
 
-**[Download](https://github.com/Bib5/dcord-ps4/releases/latest)** · [Install](#install) · [What works](#what-works) · [How it works](#how-it-works) · [Measurements](docs/MEASUREMENTS.md) · [Build](#build)
+**[Download](https://github.com/Bib5/dcord-ps4/releases/latest)** · [Install](#install) · [What works](#what-works) · [How it works](#how-it-works) · [If something goes wrong](#if-something-goes-wrong) · [Build](#build)
 
 </div>
 
 > [!WARNING]
-> - Unofficial Discord clients break Discord's Terms of Service. **Your account can be banned.** Use a test account.
-> - Tested on **one** console: PS4, firmware 14.02, GoldHEN. Calls in games are turned off on any other firmware, because the program reads fixed addresses of 14.02.
+> - **Voice inside games works only on firmware 14.02.** On another firmware the call ends when a game starts. Chat and calls outside games should work there, but nobody has tested it. Do not update your console only for this app: you normally cannot go back.
+> - Unofficial Discord clients break Discord's Terms of Service. **Your account can be banned.** Use a second account, not your main one.
+> - Tested on **one** console: PS4, firmware 14.02, GoldHEN.
 > - Not affiliated with Discord, Sony, GoldHEN or the author of dcord. Please do not report problems of this port to dcord.
 
 <div align="center"><img src="docs/images/tour.gif" alt="A walk through the app: Home, a chat, a voice room, a person's menu and the accent colour" width="800"></div>
@@ -24,14 +25,49 @@
 
 The pictures come from the app's own renderer, with an invented account.
 
+## Install
+
+**Before you start**
+
+- You need a PS4 with GoldHEN.
+- Make a second Discord account on your phone or PC, confirm its email, and add it to your friends' server.
+
+**Steps**
+
+1. Download the `.pkg` file from the [latest release](https://github.com/Bib5/dcord-ps4/releases/latest), under **Assets**. You do not need the "Source code" files.
+2. Put it on a USB stick, like any other `.pkg`. If you use FTP, copy it to `/data/pkg` instead.
+3. In GoldHEN's menu, open **Server Settings** and turn on **Enable PayLoader Server** (some versions call it BinLoader Server).
+4. Install the `.pkg` with Package Installer.
+5. Open Dcord PS4 and sign in, with your password and 2FA code or with a QR code. **The QR code signs in the account that is open on the phone**, so switch to your second account there first. Your password and code go only to Discord and are not saved.
+
+> [!CAUTION]
+> While the PayLoader server is on, any device in your network can run code on the console. Use it only in a network you trust, like your own at home, never in a dorm or on public Wi-Fi. Dcord uses it to start the part that keeps your call on in games. It needs it when you first open Dcord after the console was restarted, and after an update. Without it, chat and calls still work, but a call stops when a game starts.
+
+### Mute, quit, update, remove
+
+- **Mute in a game:** hold the touchpad button and R3 together. For deafen, the touchpad button and L3. You can change both in **Settings → In games**.
+- **Close or quit:** if you close the app from the PS4's menu, Dcord stays connected in the background and you still get notifications. **Quit**, inside Dcord, stops calls and notifications until you open it again.
+- **Update:** Dcord does not tell you about new versions, so look at the [releases](https://github.com/Bib5/dcord-ps4/releases). Install the new `.pkg` the same way. If the console refuses it, delete the old app first: your sign-in and settings stay. If Dcord then asks for a restart of the console, the old background program is still running.
+- **Remove:** choose **Log out** in Dcord, delete the app, and restart the console. Logs and settings stay in `/data`, in files and folders whose names begin with `ps4-discord`. You can delete them over FTP.
+
+### If something goes wrong
+
+| What happens | What to do |
+|---|---|
+| Discord asks for a captcha | Dcord cannot show one. Try the other way to sign in, or wait a few hours and try again. |
+| The call stops when a game starts | This works only on firmware 14.02. If you have it, turn on the PayLoader server, close Dcord and open it again. **Settings → In games** should then say "Ready". |
+| Nobody hears you | Check that you are not muted, and that the PS4 itself recognises your headset. |
+| A game closes just after the call moves into it | Start it again. Dcord remembers that game and waits longer the next time. |
+| Something else | See [Contact](#contact). |
+
 ## What works
 
 Confirmed on the console:
 
 - Chat in servers and DMs, with embeds, emoji and pictures.
 - Voice calls in both directions, with Discord's end-to-end encryption (DAVE).
-- The call goes on in the game, with your microphone. No PC or phone is needed.
-- Mute and deafen in the game: touchpad + R3 and touchpad + L3. You can change both.
+- The call goes on in the game, with your microphone (firmware 14.02 only). No PC or phone is needed.
+- Mute and deafen in the game, with buttons you can change.
 - Watching someone's screen in the call, at 720p and 30 pictures a second.
 - "Playing …" with the name of the game, its cover and the time.
 - Uploads of screenshots and files.
@@ -50,7 +86,7 @@ Built and tested only on a computer so far. Please say if something does not wor
 - Names in decorated letters (𝗯𝗼𝗹𝗱, ꜱᴍᴀʟʟ ᴄᴀᴘꜱ, 『brackets』), and Japanese, Chinese, Korean and Arabic with the console's own fonts.
 - Friend requests, volume and mute for one person, accent colours.
 
-Not included: sharing your own screen, the PS5 overlay, and dcord's Bluetooth and USB headsets.
+Not included: sharing your own screen, and the PS5 overlay. Dcord uses the headset and microphone that the PS4 itself recognises; dcord's own support for other Bluetooth and USB headsets is not in this port.
 
 ### Rest mode
 
@@ -62,19 +98,6 @@ The call and the microphone worked in 14 games. GTA V crashed once and worked th
 Minecraft (CUSA00265) is not tested: on this console it is very slow without Dcord too.
 If a game crashes right after the plugin loads, the app remembers it and waits longer the next time.
 
-## Install
-
-1. Download the `.pkg` file from the [latest release](https://github.com/Bib5/dcord-ps4/releases/latest), under **Assets**.
-2. Put it on a USB stick, or copy it to `/data/pkg` with GoldHEN's FTP server (that is how it was tested).
-3. In GoldHEN, turn on **Enable PayLoader Server**. The app needs it for calls in games.
-4. Install the `.pkg` with Package Installer.
-5. Open Dcord PS4 and sign in with your password and 2FA code, or with a QR code. Discord may ask for a captcha. The app cannot show one, so try the other way to sign in.
-
-After an update, just open Dcord: it asks the old background program to end, waits until nothing of it is left, and starts the new one. A call that is on at that moment ends. (Tested on a Mac, inside another process; not on a console yet. If the old one does not leave, Dcord tells you to restart the console.)
-
-> [!CAUTION]
-> While the PayLoader server is on, any device in your network can run code on the console. Use it only in a network you trust.
-
 ## How it works
 
 | Part | What it does |
@@ -85,53 +108,17 @@ After an update, just open Dcord: it asks the old background program to end, wai
 
 **Your data.** The session is in `/data/ps4-discord/token`, and the last Home (names, servers, small pictures) in `/data/ps4-discord/home`. Both are encrypted with a key made from the console, so a copy is no use on another device. Code that runs on your console can still read them. Log out deletes both. Logs hold no tokens, names of people or messages. They do hold Discord's numbers for some channels and people, and the names of the games you start.
 
-**What leaves the console.** The app talks to Discord. Four other sites are asked only for pictures: media.tenor.com and media.giphy.com for the moving version of a GIF that someone posted from there, orbispatches.com gets the code of the game you play (like CUSA00419) when Discord has no cover for it, and cdn.jsdelivr.net the emoji that are newer than the package. The cover of the game you play is proxied through dcord's own Discord application, which its author let this port keep using. **Settings → Privacy → Share game activity** turns the first one off. The app sends nothing to Sony or to the author of this port.
+**What leaves the console.** The app talks to Discord. Four other sites are asked only for pictures: media.tenor.com and media.giphy.com for the moving version of a GIF that someone posted from there, orbispatches.com gets the code of the game you play (like CUSA00419) when Discord has no cover for it, and cdn.jsdelivr.net the emoji that are newer than the package. The cover of the game you play is proxied through dcord's own Discord application, which its author let this port keep using. **Settings → Privacy → Share game activity** turns off everything about the game you play. The app sends nothing to Sony or to the author of this port.
 
 ## Measurements
 
-Start, on a Mac with the speed of the console's disc, after a restart of the console:
+With the app closed and no call, the background program used about 0.14% of one processor core and 11 MB on the console. How much everything else takes, before and after the optimisations, is in [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md).
 
-| Time from the app's start, in ms | Before | Now | Change |
-|---|---|---|---|
-| The first screen | 2,130 | 104 | −95% |
-| Home with your account on it | 4,734 | 104 | −98% |
-| The background program is sent | 2,478 | 263 | −89% |
-| The account is up to date | 4,734 | 2,541 | −46% |
+## Contact
 
-The console also needs about 750 ms to load any version of the app before this. Of the last row, 2,200 ms are the PayLoader and Discord.
-
-Use, in millions of processor instructions a second, for the app and the background program together, with a simulated Discord server:
-
-| | First | Before | Now | Now against first | Now, Animations on |
-|---|---|---|---|---|---|
-| Home, nothing happens | 98.2 | 7.3 | 5.6 | −94% | 5.6 |
-| Home, moving around all the time | 105.6 | 27.0 | 19.7 | −81% | 19.6 |
-| A chat is open, with a new message every two seconds | 144.5 | 12.9 | 7.3 | −95% | 17.6 |
-| In a call, voice room | 115.2 | 49.7 | 38.4 | −67% | 42.3 |
-| In a call, watching a 720p stream | 1306.5 | 334.9 | 84.6 | −94% | 87.0 |
-| In a game, in a call, people talk | 84.2 | 66.2 | 46.0 | −45% | 46.4 |
-| In a game, in a call, silence | 38.4 | 13.3 | 12.9 | −66% | 13.3 |
-| In a game, no call | 3.7 | 1.3 | 0.9 | −76% | 1.0 |
-
-"First" is before any optimisation, "Before" is the version of 24 Dec 2026, 00:45, with its own, simpler animations on.
-
-The same for an account in 27 servers where something happens every second, with pictures in the chats and animations on. "Before" is the version of 24 Dec 2026, 16:19:
-
-| | Before | Now | Change | Wake-ups before | Wake-ups now | Memory before | Memory now |
-|---|---|---|---|---|---|---|---|
-| Home, nobody touches it | 92.0 | 10.9 | −88% | 104 | 105 | 46 MB | 47 MB |
-| Home, moving around all the time | 419.2 | 204.7 | −51% | 567 | 241 | 49 MB | 52 MB |
-| The servers, scrolling all the time | 747.0 | 258.7 | −65% | 573 | 240 | 67 MB | 77 MB |
-| A chat is open | 126.2 | 19.2 | −85% | 155 | 105 | 67 MB | 74 MB |
-| A chat, scrolling all the time | 412.2 | 200.7 | −51% | 568 | 242 | 66 MB | 74 MB |
-| In a call, voice room | 143.6 | 43.4 | −70% | 489 | 416 | 62 MB | 60 MB |
-| In a call, a stream of a desktop: 28% of it moves | 199.0 | 93.6 | −53% | 537 | 446 | 65 MB | 68 MB |
-| In a call, a stream of a game: all of it moves | 213.8 | 140.9 | −34% | 536 | 450 | 77 MB | 71 MB |
-| In a game, in a call, people talk | 63.8 | 50.1 | −21% | 153 | 153 | 64 MB | 66 MB |
-| In a game, in a call, silence | 13.4 | 13.7 | +2% | 158 | 158 | 64 MB | 66 MB |
-| In a game, no call | 1.5 | 1.5 | 0% | 29 | 30 | 64 MB | 65 MB |
-
-How these are measured, what limits the calls and the streams, and the numbers from the console itself: [docs/MEASUREMENTS.md](docs/MEASUREMENTS.md).
+- [Open an issue](https://github.com/Bib5/dcord-ps4/issues), or write to `chizda` on Discord.
+- Say what happened, your firmware, your GoldHEN version and the name of the game. You do not need to send logs.
+- You have another firmware? Tell me what works and what does not.
 
 ## Build
 
@@ -147,10 +134,7 @@ make pkg    # the package, in build/pkg-<date>/
 beside the first one and shares its account, its settings and its background program; only its own log,
 `/data/ps4-discord-test-app.txt`, is apart. Use it to try something out without touching the app you use.
 
-What it tries now is the way towards sharing the PS4's own screen. After it was the last one opened, the plugin
-notes what a game gives libSceVideoOut; after the first app, it leaves that library alone. `push.py test capture`
-also makes it load the console's capture libraries at its next start, one by one, and that can end the app: what
-it found is in `/data/ps4-discord-test-capture.txt`, and the next time it goes on after the one that did.
+It also holds the experiments for sharing the PS4's own screen, which is not possible yet. `push.py test capture` makes it load the console's capture libraries at its next start; one of them, libSceVideoRecording, closes the app.
 
 With the console on and its FTP server too, `PS4_HOST=<address> python3 ps4/ui/push.py` copies the newest package to `/data/pkg` (`push.py test` the second app), `PS4_HOST=<address> python3 ps4/logs.py` reads the logs, and `PS4_HOST=<address> python3 ps4/use.py` makes a table of what Dcord used, from those logs.
 
@@ -159,14 +143,9 @@ With the console on and its FTP server too, `PS4_HOST=<address> python3 ps4/ui/p
 - [PSCordia](https://github.com/sedsujim/PSCordia): a separate native client with voice in games.
 - [ps4-discord-voice](https://github.com/OSurivO/ps4-discord-voice): voice in games, controlled from a web page.
 
-## Contact
-
-- Something does not work: [open an issue](https://github.com/Bib5/dcord-ps4/issues) with your firmware, your GoldHEN version and the game's CUSA code.
-- Questions, or you want to test it on another firmware: `chizda` on Discord.
-
 ## Credits and licence
 
-- [dcord](https://github.com/abhi245y/dcord) by abhi245y: the Discord core, the voice engine and the screens. The name is used with his permission (24 Dec 2026), on the understanding that this port says plainly that it is the PS4 one.
+- [dcord](https://github.com/abhi245y/dcord) by abhi245y: the Discord core, the voice engine and the screens. The name is used with the author's permission (24 Dec 2026), on the understanding that this port says plainly that it is the PS4 one.
 - The interface toolkit is by BlackBearReloaded (GPL-3.0-or-later).
 - [OpenOrbis](https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain), [ps4-payload-sdk](https://github.com/ps4-payload-dev/sdk) and GoldHEN.
 - The libraries, fonts, sounds and emoji: [ps4/THIRD_PARTY.md](ps4/THIRD_PARTY.md) and [app/THIRD_PARTY_NOTICES.md](app/THIRD_PARTY_NOTICES.md).

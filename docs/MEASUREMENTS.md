@@ -4,7 +4,7 @@ Three versions are compared:
 
 - **First**: the port before any optimisation (23 Dec 2026).
 - **Before**: the package of 24 Dec 2026, 00:45, the last one that ran on the console.
-- **Now**: this version. It has not run on a console yet, so its numbers come from a Mac.
+- **Now**: this version. It has run on the console since 25 Dec 2026, but its numbers here come from a Mac.
 
 ## Start
 
@@ -94,8 +94,8 @@ What changed:
 - A picture is cut and made small once, to the size of its card, and then only copied.
 - The interface is drawn straight into the screen's memory, only where something changed. There is no picture in between.
 - A film alone on the screen, of up to 720p, leaves for the television in 1280 × 720, and the console enlarges it. PS4 games do this
-  too: Journey Collector's Edition (CUSA02172) has [such a screen](https://github.com/shadps4-emu/shadPS4/issues/1333). **This is not
-  tried on a console yet.** If a stream does not fill the television, turn off **Settings → Appearance → Streams enlarged by the PS4**.
+  too: Journey Collector's Edition (CUSA02172) has [such a screen](https://github.com/shadps4-emu/shadPS4/issues/1333).
+  It works on the console (25 Dec 2026). If a stream does not fill the television, turn off **Settings → Appearance → Streams enlarged by the PS4**.
 - The background program forgets the app's pictures when a game starts: up to 4 MB.
 - After a minute of silence the sound port is closed. On the console it woke the app 187 times a second, also with nothing to play.
 
@@ -174,7 +174,7 @@ picture could show.
 | 180 servers, 27 MB | 306 MB, 2.9 s | 55 MB, 360 ms |
 
 On the console the program never held more than about 40 MB, and such an account never got past "Logging in". With the
-old memory use it could not. This is not confirmed on the console yet.
+old memory use it could not. With the new one an account in 27 servers with 129 conversations loads on the console (24 Dec 2026).
 
 ## When a game starts
 
