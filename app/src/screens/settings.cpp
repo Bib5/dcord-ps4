@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <iterator>
 
+#include "core/inside.hpp"
 #include "core/save_file.hpp"
 #include "core/version.hpp"
 #include "screens/style.hpp"
@@ -280,7 +281,8 @@ std::vector<Row> build_rows(int section, const discord::Snapshot &s, const hui::
     switch (section)
     {
     case 0:
-        return {
+    {
+        std::vector<Row> rows = {
             {Kind::value, "Account", "Your Discord account on this console.", s.me.name},
             {Kind::button, kLogOut,
              s.sign_out_error.empty() ? "Ends this session with Discord and forgets it here." : s.sign_out_error,
@@ -290,6 +292,10 @@ std::vector<Row> build_rows(int section, const discord::Snapshot &s, const hui::
              "Quit",
              0, false, false, Act::quit},
         };
+        if (hui::g_leave != nullptr) // a part of another app: that one goes on
+            rows.pop_back();
+        return rows;
+    }
     case 1: {
         Row mic{Kind::slider, "Microphone volume", "How loud you are in calls. Join one to see your level here.", "",
                 s.prefs.mic_gain, false, false, Act::pref};

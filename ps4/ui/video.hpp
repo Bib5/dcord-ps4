@@ -19,6 +19,9 @@ class Video
     static constexpr int kSmallWidth = 1280, kSmallHeight = 720;
 
     bool open();
+    // The screen is another one's: its handle, and the first of four picture numbers that are free there.
+    bool borrow(int handle, int first);
+    void again() { front_ = ~0ull; } // someone else had the screen: the next picture goes out in any case
     // The screen has not moved to the last picture sent yet: a new one would wait.
     bool busy() const;
     // When it moved to the last one, on the clock of monotonic_us. 0: the console does not say.
@@ -41,7 +44,7 @@ class Video
     // share: in the memory of these, instead of its own.
     bool add(Pair &pair, int width, int height, int first, const Pair *share = nullptr);
 
-    int handle_ = -1;
+    int handle_ = -1, numbers_ = 0;
     int back_ = 0;
     std::int64_t flips_ = 0, waited_ = 0;
     std::uint64_t front_ = 0; // Renderer::picture of what is on the screen

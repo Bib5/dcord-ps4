@@ -11,6 +11,7 @@
 // own spring to keep its focused item in view, and sizes never shrink for a
 // busy account: overflow becomes counts and a peeking card.
 
+#include "core/inside.hpp"
 #include "screens/home.hpp"
 
 #include <algorithm>
@@ -627,7 +628,7 @@ void Home::draw(const discord::Snapshot &s, DrawList &list) const
 
     ui::Hint hints[6] = {
         {ui::Button::cross, "Select"},
-        {ui::Button::circle, "Quit"},
+        {ui::Button::circle, hui::g_leave_to != nullptr ? hui::g_leave_to : "Quit"},
         {ui::Button::l1, "Tabs", ui::Button::r1},
         {ui::Button::options, "Settings"},
     };

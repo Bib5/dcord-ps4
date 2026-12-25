@@ -10,6 +10,7 @@
 #include <optional>
 #include <vector>
 
+#include "core/inside.hpp"
 #include "app/concept.hpp"
 #include "screens/draw.hpp"
 #include "screens/chat.hpp"
@@ -493,7 +494,12 @@ class DiscordApp final : public app::Concept
                 route_ = Route::home; // signed out: the next account starts at Home
 #ifdef DCORD_PS4
             if (s.connection == discord::Connection::signing_in)
-                login_.update(s, input, dt, feedback, requests);
+            {
+                if (hui::g_leave != nullptr && input.is_pressed(Action::back) && login_.at_the_start())
+                    hui::g_leave();
+                else
+                    login_.update(s, input, dt, feedback, requests);
+            }
             else if (quitting_ && (input.is_pressed(Action::confirm) || input.is_pressed(Action::back)))
             {
                 if (input.is_pressed(Action::confirm))
@@ -510,6 +516,8 @@ class DiscordApp final : public app::Concept
                 quitting_ = logging_out_ = true;
                 feedback.play(hui::audio::Cue::modal_open);
             }
+            else if (!quitting_ && hui::g_leave != nullptr && input.is_pressed(Action::back))
+                hui::g_leave();
 #else
             // Cross opens browser login; Back restarts QR sign-in or cancels browser login.
             const bool open = input.is_pressed(Action::confirm) && !s.login_scanned;
@@ -632,8 +640,10 @@ class DiscordApp final : public app::Concept
             home_.update(context_.snapshot, input, dt, feedback);
         else if (route_ == Route::home && input.is_pressed(Action::back)) // Circle on Home: quit?
         {
-            quitting_ = true;
-            feedback.play(hui::audio::Cue::modal_open);
+            quitting_ = hui::g_leave == nullptr;
+            feedback.play(quitting_ ? hui::audio::Cue::modal_open : hui::audio::Cue::modal_close);
+            if (!quitting_)
+                hui::g_leave(); // back to the app that Dcord is a part of
         }
         else if (route_ == Route::home && input.is_pressed(Action::menu)) // Options: settings
             open_settings(feedback);

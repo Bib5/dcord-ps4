@@ -24,6 +24,8 @@ class Pad
     ~Pad();
 
     bool open();
+    // Another part of the app has it open: read it, and leave it open at the end.
+    void borrow(int handle, int user) { handle_ = handle, user_ = user, borrowed_ = true; }
     void close();
     // Fills out with the samples read since the last call; returns the count.
     // Returns one disconnected sample if the pad is not open.
@@ -52,7 +54,7 @@ class Pad
     }
 
   private:
-    bool owns_user_service_ = false;
+    bool owns_user_service_ = false, borrowed_ = false;
     float rumble_left_ = 0.0f;
     std::uint8_t last_large_ = 0, last_small_ = 0; // the motors' last setting
     std::uint32_t light_bar_ = 0xffffffffu;

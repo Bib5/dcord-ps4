@@ -26,6 +26,7 @@ typedef struct {
     intptr_t game;   // struct proc of the game, 0 when there is none
     char title[10];
     char name[32];   // of the program: eboot.bin, but Call of Duty moves on to default.elf
+    int processes;   // how many have the game's title
     int app_present; // the Dcord app's process exists (running or frozen)
     int launcher_present; // the PS button leads to another home screen, not to the console's
 } console_state;
@@ -36,7 +37,7 @@ typedef struct {
 int game_firmware_ok(void);
 void console_look(console_state *out);
 // When the game last played sound, in microseconds since it started; 0 if it has not yet played
-// or that cannot be known, -1 if it has not even started its sound.
+// or that cannot be known, -1 if it has not even started its sound, -2 if it has not loaded the library.
 int64_t game_last_sound(const console_state *state);
 // Loads the plugin into the game through GoldHEN. 0 on success.
 int game_load_plugin(const console_state *state, const char *plugin);

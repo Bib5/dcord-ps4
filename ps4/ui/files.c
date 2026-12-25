@@ -69,7 +69,7 @@ static const char *kind_of(const char *name)
 // The game's name, from its record (param.sfo); without one, the title ID.
 static void game_name(const char *title, char *out, size_t cap)
 {
-    snprintf(out, cap, "%s", strcmp(title, "DCPS00001") == 0 ? "Dcord" : strcmp(title, "NPXS20001") == 0 ? "PS4" : title);
+    snprintf(out, cap, "%s", strcmp(title, "DCPS00001") == 0 ? "Dcord" : strcmp(title, "IFPS00001") == 0 ? "Orbita" : strcmp(title, "NPXS20001") == 0 ? "PS4" : title);
     char path[256];
     static const char *const places[] = {"/system_data/priv/appmeta/%s/param.sfo", "/user/appmeta/%s/param.sfo"};
     unsigned char sfo[8192];
@@ -571,13 +571,13 @@ static void *watcher(void *unused)
     time_t since = time(NULL) - 5;
     for (; !core_leaving; usleep(WATCH_US)) {
         const time_t now = time(NULL);
-        char titles[2][16] = {"DCPS00001", ""};
+        char titles[3][16] = {"DCPS00001", "", "IFPS00001"}; // the last one: Dcord as a part of Orbita
         pthread_mutex_lock(&lock);
         strcpy(titles[1], watched);
         pthread_mutex_unlock(&lock);
         if (!prefs_get("share_shots")) continue;
         int n = 0;
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; i < 3; i++)
             if (titles[i][0]) n += shots_of("photo", titles[i], newest, since, found + n, 32 - n);
         if (n == 0) {
             since = now - 5;

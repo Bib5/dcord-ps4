@@ -269,6 +269,7 @@ typedef struct {
     int plugin;          // 0 not yet, 1 in the game, -1 it did not load
     int64_t loaded, wait; // when it loaded, how long we wait before
     int64_t sound, listened, steady; // the game's last sound, when we listened, since when it plays without a break
+    int explained;       // the log says why the plugin waits
     int reports;         // the game's older crash reports; -1 if already noted
     int carrying;        // the call was heard in the game since the app left the screen
 } game_state;
@@ -293,7 +294,12 @@ static int sounding(game_state *g, int64_t t)
     if (t - g->listened < 250) return 0;
     g->listened = t;
     const int64_t last = game_last_sound(&g->console);
-    if (last < 0) return 0;
+    if (last < 0) {
+        if (!g->explained && t - g->since >= 20000)
+            LOG("game: %s (%s, %d with this title) %s after 20 s: the plugin waits for that", g->console.title, g->console.name, g->console.processes,
+                last == -2 ? "has not loaded the sound library" : "has not started its sound"), g->explained = 1;
+        return 0;
+    }
     if (last == 0 || last == g->sound || !g->sound) g->steady = t; // silent
     g->sound = last;
     return t - g->steady >= SOUND_STEADY_MS || t - g->since >= SILENT_GAME_MS;
@@ -339,6 +345,7 @@ static void look_at_game(game_state *g, int64_t t)
         g->since = g->steady = t;
         g->plugin = 0;
         g->sound = 0;
+        g->explained = 0;
         const int bad = g->console.game ? strikes(g->console.title) : 0;
         g->wait = bad ? (bad > 1 ? 60000 : 20000) : GAME_LOADING_MS;
         LOG("game: %s", g->console.game ? g->console.title : "none");

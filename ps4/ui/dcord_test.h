@@ -3,7 +3,9 @@
 // its background program. Only the files it writes for itself carry DCORD_TAG, so neither overwrites the
 // other's. Nothing else in the code should ask whether it is the test one.
 #pragma once
-#ifdef DCORD_TEST
+#ifdef DCORD_INSIDE // a part of another app (inside.hpp), which may run as another user
+#define DCORD_TAG "-inside"
+#elif defined DCORD_TEST
 #define DCORD_TAG "-test"
 #else
 #define DCORD_TAG ""

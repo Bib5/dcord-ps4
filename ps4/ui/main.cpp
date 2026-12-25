@@ -2,8 +2,10 @@
 // Discord on the PS4: dcord's screens from app/, drawn on the CPU. dcord's core from src/ runs in the
 // background program (core_link.h); the interface talks to it through the local API, as on the PS5.
 #include "app_core.h"
+#ifndef DCORD_INSIDE
 #include "bench.hpp"
 #include "capture_probe.hpp"
+#endif
 #include "dcord_test.h"
 #include "core_link.h"
 #include "app/art.hpp"
@@ -12,6 +14,7 @@
 #include "audio/cues.hpp"
 #include "audio/mixer.hpp"
 #include "core/input.hpp"
+#include "core/inside.hpp"
 #include "core/settings.hpp"
 #include "core/save_file.hpp"
 #include "core/thread_use.hpp"
@@ -28,6 +31,7 @@
 #include "platform/ps5/voice_audio.hpp"
 #include "ui/fonts.hpp"
 #include "../meter.h"
+#include "inside.hpp"
 #include "video.hpp"
 #include "voice_note.hpp"
 extern "C"
@@ -35,6 +39,7 @@ extern "C"
 #include "../../src/browser_storage.h"
 }
 
+#include <dirent.h>
 #include <pthread.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -45,12 +50,57 @@ extern "C"
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #ifndef APP_ROOT // the test on the Mac has others
 #define APP_ROOT "/app0"
 #define EMOJI_PACK APP_ROOT "/assets/art/emoji.pack"
 #define DATA_ROOT "/data"
+#endif
+
+static std::string g_assets = APP_ROOT "/assets"; // Dcord's files
+
+#ifdef DCORD_INSIDE
+// ---- a part of another app: inside.hpp
+namespace
+{
+dcord::Host host;
+std::atomic<bool> screen_wanted{false}, screen_ours{false}, over{false}; // over: it ended and does not come back
+std::atomic<bool> in_a_call{false};
+std::atomic<int> unread_now{0};
+bool begun = false;
+} // namespace
+static int inside_main();
+
+namespace dcord
+{
+void show(const Host &from)
+{
+    if (over)
+        return;
+    screen_wanted = true;
+    if (begun)
+        return;
+    begun = true;
+    host = from;
+    g_assets = host.assets;
+    hui::g_leave = hide, hui::g_leave_to = host.name;
+    if (geteuid() == 0)
+        hui::g_owner = 1; // the user that apps run as: Dcord as an app of its own reads the same files
+    pthread_t thread;
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    pthread_attr_setstacksize(&attr, 4u << 20);
+    if (pthread_create(&thread, &attr, [](void *) -> void * { return inside_main(), nullptr; }, nullptr) != 0)
+        over = true, screen_wanted = false;
+    pthread_attr_destroy(&attr);
+}
+bool shown() { return screen_wanted || screen_ours; }
+void hide() { screen_wanted = false; }
+Now now() { return {begun, over, in_a_call, unread_now}; }
+} // namespace dcord
 #endif
 
 extern "C" int sceNetInit(void);
@@ -82,7 +132,16 @@ static void look_in_front(discord::Client &client, ps4::Stream &stream)
     SystemStatus status{};
     if (sceSystemServiceGetStatus(&status) != 0)
         return;
+#ifdef DCORD_INSIDE
+    // The PS button took the user to the console's menu and from there back to the other app: to its own screen.
+    static bool was_behind;
+    if (was_behind && !status.in_background)
+        dcord::hide();
+    was_behind = status.in_background;
+    const bool front = !status.in_background && !status.ui_overlaid && screen_ours;
+#else
     const bool front = !status.in_background && !status.ui_overlaid;
+#endif
     if (front != client.front())
         hui::sys::log("on screen: %s (background %d, under the menu %d)", front ? "yes" : "no", status.in_background, status.ui_overlaid);
     client.set_front(front);
@@ -157,11 +216,29 @@ struct Spent
 static std::int64_t loaded_us;
 __attribute__((constructor)) static void mark_loaded() { loaded_us = hui::sys::monotonic_us(); }
 
+#ifdef DCORD_INSIDE
+static int inside_main()
+#else
 int main()
+#endif
 {
     using namespace hui;
+#ifdef DCORD_INSIDE
+    // What the last run wrote as root: the background program and Dcord as an app of its own read it too.
+    for (const std::string folder : {DATA_ROOT "/ps4-discord", DATA_ROOT "/ps4-discord-ui"})
+        if (DIR *d = g_owner >= 0 ? opendir(folder.c_str()) : nullptr)
+        {
+            for (const dirent *e; (e = readdir(d)) != nullptr;)
+                if (std::string_view(e->d_name) != "..")
+                    (void)!chown((folder + "/" + e->d_name).c_str(), static_cast<uid_t>(g_owner), 0);
+            closedir(d);
+        }
+#endif
     sys::log("START app%s, loaded in %lld ms", DCORD_TAG, static_cast<long long>(loaded_us / 1000));
-    const std::string assets = APP_ROOT "/assets", data_root = DATA_ROOT "/ps4-discord-ui";
+    const std::string &assets = g_assets, data_root = DATA_ROOT "/ps4-discord-ui";
+    static std::string program_file; // the thread that sends it reads the name later
+    program_file = assets + "/ingame.z";
+#ifndef DCORD_INSIDE
     // Asked from the computer, only once. Not access(): in the app it says that the file does not exist.
     if (unlink(DATA_ROOT "/ps4-discord-ui/bench") == 0)
         sys::log("measurement: %d", ps4::bench(assets, data_root + "/bench-data", DATA_ROOT "/ps4-discord-bench.txt"));
@@ -178,6 +255,7 @@ int main()
                  });
 #else
     unlink(DATA_ROOT "/ps4-discord-screen");
+#endif
 #endif
     // First the account: as it was the last time, and from the background program if that runs already.
     sys::log("network: 0x%x", static_cast<unsigned>(sceNetInit()));
@@ -220,9 +298,14 @@ int main()
     bool opened = false;
     Task devices([&]
                  {
+#ifdef DCORD_INSIDE
+                     opened = video.borrow(host.video, host.first_picture);
+                     pad.borrow(host.pad, host.user);
+#else
                      opened = video.open();
                      sys::log("step: screen");
                      pad.open();
+#endif
                  });
     gfx::Shaper shaper;
     gfx::Renderer renderer;
@@ -253,7 +336,7 @@ int main()
     if (linked)
         sys::log("core link: the background program is already running");
     else // only now: two reading at once make the disc several times slower
-        core_link_start(DATA_ROOT "/ps4-discord/core.key", APP_ROOT "/assets/ingame.z", own_core);
+        core_link_start(DATA_ROOT "/ps4-discord/core.key", program_file.c_str(), own_core);
     ps4::RemoteArt remote(client, renderer.batch());
     remote.attach(art);
     const std::function<void(const discord::Request &)> submit = [&client](const discord::Request &r) { client.submit(r); };
@@ -297,7 +380,12 @@ int main()
     };
     const auto load_emoji = [&]
     {
-        sys::log("emoji: %s", emoji.load(EMOJI_PACK) ? "ready" : "missing");
+#ifdef DCORD_INSIDE
+        const std::string pack = assets + "/art/emoji.pack";
+#else
+        const std::string pack = EMOJI_PACK;
+#endif
+        sys::log("emoji: %s", emoji.load(pack.c_str()) ? "ready" : "missing");
         emoji_ready = true;
     };
     std::string font_path, font_data;
@@ -353,6 +441,46 @@ int main()
     };
     while (!client.quit_wanted() && !app_core_closing())
     {
+#ifdef DCORD_INSIDE
+        if (screen_ours && !screen_wanted) // back to the other app, once our last picture is on the screen
+        {
+            for (int i = 0; video.busy() && i < 200; ++i)
+                sys::sleep_us(500);
+            client.set_front(false);
+            stream.set_visible(false);
+            notes.stop();
+            screen_ours = false;
+            sys::log("the screen is the other app's");
+        }
+        else if (!screen_ours && screen_wanted)
+        {
+            while (pad.read(samples) == std::size(samples)) // what was pressed there is not for us
+            {
+            }
+            have = 0, buttons = 0, stick = Direction::none, pressed = 0;
+            tracker = InputTracker();
+            video.again();
+            screen_ours = true, sent = false, still = 0;
+            client.set_front(true);
+            touched = last = sys::monotonic_us(), looked = 0;
+            sys::log("the screen is ours");
+        }
+        in_a_call = snapshot.voice.active();
+        unread_now = snapshot.unread_total;
+        if (!screen_ours) // nothing is drawn or read, but a call goes on
+        {
+            const std::int64_t at = sys::monotonic_us();
+            if (at - looked > 500000)
+                looked = at, look_in_front(client, stream);
+            if (client.pending())
+                client.take(snapshot);
+            const bool in_call = snapshot.voice.state == discord::VoiceState::connected, hearing = !snapshot.voice.deafened;
+            voice.set_wanted(in_call, in_call && hearing && !snapshot.voice.muted && !snapshot.voice.system_mute, in_call && hearing);
+            audio_out.set_look(1000);
+            sys::sleep_us(33000);
+            continue;
+        }
+#endif
         // A frame when something happens: a button, new data, a picture. While something moves, one for
         // each refresh of the screen; at rest one a second, for what depends on the time.
         const std::int64_t now = sys::monotonic_us();
@@ -586,6 +714,10 @@ int main()
         }
         pressed = 0;
     }
+#ifdef DCORD_INSIDE
+    sys::log("END inside");
+    screen_ours = screen_wanted = false, over = true;
+#endif
     if (discord::g_core_dial.load() != nullptr)
         app_core_stop(); // the core in the app: leaves the call, so that Discord knows at once
     if (sounds_task)

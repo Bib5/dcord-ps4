@@ -137,11 +137,24 @@ void park()
         sceKernelUsleep(100000);
 }
 
+#ifdef DCORD_INSIDE
+} // namespace hui::sys
+namespace dcord { void hide(); }
+namespace hui::sys
+{
+void quit() // only this part of the app ends
+{
+    log("END: Dcord cannot go on");
+    dcord::hide();
+    park();
+}
+#else
 void quit()
 {
     log("END exit");
     sceSystemServiceLoadExec("exit", nullptr);
     park();
 }
+#endif
 
 } // namespace hui::sys

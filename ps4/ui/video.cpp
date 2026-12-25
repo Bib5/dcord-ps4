@@ -23,6 +23,13 @@ bool Video::open()
     return true;
 }
 
+bool Video::borrow(int handle, int first)
+{
+    handle_ = handle, numbers_ = first;
+    flips_ = 1ll << 40; // the other one waits for its own pictures by their number
+    return add(large_, kWidth, kHeight, first);
+}
+
 bool Video::add(Pair &pair, int width, int height, int first, const Pair *share)
 {
     constexpr std::size_t kAlign = 2u << 20;
@@ -59,7 +66,7 @@ bool Video::small()
     // In the memory of the large ones: a picture is drawn only while the other one is on the screen, whatever
     // their sizes. If the console does not want that, in memory of their own.
     if (small_.at[0] == nullptr && !refused_)
-        refused_ = !add(small_, kSmallWidth, kSmallHeight, 2, &large_) && !add(small_, kSmallWidth, kSmallHeight, 2);
+        refused_ = !add(small_, kSmallWidth, kSmallHeight, numbers_ + 2, &large_) && !add(small_, kSmallWidth, kSmallHeight, numbers_ + 2);
     return !refused_;
 }
 

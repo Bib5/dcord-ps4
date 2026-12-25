@@ -24,7 +24,7 @@ static std::int64_t begun, first_flip, vsync_end;
 static std::int64_t us() { return hui::sys::monotonic_us(); }
 
 // ---- the screen: flips every 16.7 ms
-static std::uint32_t *images[4], *front;
+static std::uint32_t *images[16], *front;
 static int flips;
 struct Press
 {
@@ -71,7 +71,7 @@ int scePadSetVibrationMode(int, int) { return 0; }
 int scePadSetVibration(int, const void *) { return 0; }
 int scePadSetLightBar(int, const void *) { return 0; }
 }
-#ifndef USAGE_TEST
+#if !defined USAGE_TEST && !defined INSIDE_TEST
 static void finish();
 static bool peeking; // the second test: opens the server and stops with the focus on a channel
 extern "C" int scePadRead(int, void *samples, int)
@@ -140,7 +140,9 @@ void *linked_function(std::string_view) { return nullptr; } // no microphone
 int ps4::mic_open(int, int, int, unsigned, unsigned, unsigned) { return -1; }
 int ps4::mic_input(int, void *) { return -1; }
 int ps4::mic_close(int) { return 0; }
+#ifndef INSIDE_TEST
 int ps4::bench(const std::string &, const std::string &, const char *) { return 0; } // it has its own test
+#endif
 
 // ---- the core: the fake account, already connected, as when the background program is running
 extern "C" void core_link_start(const char *, const char *, void (*)(void)) {}
@@ -165,6 +167,7 @@ static void check(const char *what, bool good)
     ok &= good;
 }
 
+#ifndef INSIDE_TEST
 // Apart from the edges of shapes that lie between two pixels: those come from tables, in steps of 1/64 of a pixel.
 static bool alike(const std::uint32_t *a, const std::uint32_t *b, std::size_t n)
 {
@@ -268,4 +271,5 @@ int main(int argc, char **)
     begun = us();
     return app_main();
 }
+#endif
 #endif

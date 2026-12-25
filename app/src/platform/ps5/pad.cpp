@@ -158,7 +158,8 @@ void Pad::close()
     {
         const PadVibration stop{0, 0};
         scePadSetVibration(handle_, &stop);
-        scePadClose(handle_);
+        if (!borrowed_)
+            scePadClose(handle_);
     }
     handle_ = -1;
     if (owns_user_service_)

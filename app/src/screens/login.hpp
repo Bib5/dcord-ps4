@@ -29,6 +29,8 @@ class Login
         return (typing_ ? 1u : 0u) | (second_ ? 2u : 0u);
     }
 
+    bool at_the_start() const { return !typing_ && !second_ && !busy_; } // Circle has nothing to go back to here
+
   private:
     enum Item
     {

@@ -45,8 +45,10 @@ void console_look(console_state *out)
         _Static_assert(sizeof "home-menu" == sizeof "dcord-app", "one size for both");
         if (app || launcher) { // GoldHEN looks for the game by name, and these have the same one
             if (strcmp(name, EBOOT) == 0) kernel_copyin(app ? "dcord-app" : "home-menu", p + PROC_NAME, sizeof "dcord-app");
-        } else if (!out->game) { // the list starts with the newest process
-            out->game = p;
+        } else if (out->game) {
+            out->processes += strcmp(title, out->title) == 0;
+        } else { // the list starts with the newest process
+            out->game = p, out->processes = 1;
             memcpy(out->title, title, sizeof title);
             memcpy(out->name, name, sizeof name);
         }
@@ -58,7 +60,7 @@ int64_t game_last_sound(const console_state *state)
     static uint8_t ports[SOUND_PORTS][SOUND_PORT_SIZE];
     const pid_t pid = (pid_t)kernel_getint(state->game + PROC_PID);
     uint32_t handle;
-    if (kernel_dynlib_handle(pid, "libSceAudioOut.sprx", &handle) != 0) return -1;
+    if (kernel_dynlib_handle(pid, "libSceAudioOut.sprx", &handle) != 0) return -2;
     const intptr_t base = kernel_dynlib_mapbase_addr(pid, handle);
     intptr_t table = 0;
     if (!base || mdbg_copyout(pid, base + SOUND_TABLE, &table, sizeof table) != 0) return 0;
