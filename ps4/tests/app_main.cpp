@@ -145,10 +145,26 @@ int ps4::bench(const std::string &, const std::string &, const char *) { return 
 #endif
 
 // ---- the core: the fake account, already connected, as when the background program is running
+#ifdef INSIDE_TEST // "locked": the real link, to a background program that does not let us in
+static bool locked;
+extern "C" void real_core_link_start(const char *, const char *, void (*)(void));
+extern "C" int real_core_link_reading(void);
+extern "C" void core_link_start(const char *key, const char *program, void (*own)(void)) { if (locked) real_core_link_start(key, program, own); }
+extern "C" int core_link_reading(void) { return locked && real_core_link_reading(); }
+#else
+constexpr bool locked = false;
 extern "C" void core_link_start(const char *, const char *, void (*)(void)) {}
 extern "C" int core_link_reading(void) { return 0; }
+#endif
 extern "C" int core_link_replace(const char *) { return 0; }
+static int start_core();
 extern "C" int core_link_ready(const char *)
+{
+    if (locked)
+        return 0;
+    return start_core();
+}
+static int start_core()
 {
     prefs_load("build", 1);
     if (app_core_tls() != 0 || app_core_key() != 0 || app_core_serve(app_core_listen(19043), 19043) != 0)

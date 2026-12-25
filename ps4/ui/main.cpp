@@ -39,7 +39,6 @@ extern "C"
 #include "../../src/browser_storage.h"
 }
 
-#include <dirent.h>
 #include <pthread.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -48,9 +47,9 @@ extern "C"
 #include <atomic>
 #include <cmath>
 #include <functional>
+#include <mutex>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <vector>
 
 #ifndef APP_ROOT // the test on the Mac has others
@@ -72,6 +71,15 @@ std::atomic<int> unread_now{0};
 bool begun = false;
 } // namespace
 static int inside_main();
+static void as_owner(int on) // hui::AsOwner for the core's files, in C
+{
+    static std::optional<hui::AsOwner> owner;
+    static std::mutex turn;
+    if (on)
+        turn.lock(), owner.emplace();
+    else
+        owner.reset(), turn.unlock();
+}
 
 namespace dcord
 {
@@ -224,15 +232,8 @@ int main()
 {
     using namespace hui;
 #ifdef DCORD_INSIDE
-    // What the last run wrote as root: the background program and Dcord as an app of its own read it too.
-    for (const std::string folder : {DATA_ROOT "/ps4-discord", DATA_ROOT "/ps4-discord-ui"})
-        if (DIR *d = g_owner >= 0 ? opendir(folder.c_str()) : nullptr)
-        {
-            for (const dirent *e; (e = readdir(d)) != nullptr;)
-                if (std::string_view(e->d_name) != "..")
-                    (void)!chown((folder + "/" + e->d_name).c_str(), static_cast<uid_t>(g_owner), 0);
-            closedir(d);
-        }
+    core_link_files = as_owner;
+    app_core_files(as_owner);
 #endif
     sys::log("START app%s, loaded in %lld ms", DCORD_TAG, static_cast<long long>(loaded_us / 1000));
     const std::string &assets = g_assets, data_root = DATA_ROOT "/ps4-discord-ui";
@@ -268,6 +269,7 @@ int main()
                  {
                      client.recall({[]
                                     {
+                                        const AsOwner owner;
                                         std::string kept;
                                         std::size_t n = 0;
                                         void *home = save::read_file(DATA_ROOT "/ps4-discord/home", &kept, 4u << 20) ? sealed_open("home", kept.data(), kept.size(), &n) : nullptr;
@@ -277,6 +279,7 @@ int main()
                                     },
                                     [](const std::string &home)
                                     {
+                                        const AsOwner owner;
                                         if (home.empty())
                                             return void(unlink(DATA_ROOT "/ps4-discord/home"));
                                         std::size_t n = 0;
@@ -403,6 +406,10 @@ int main()
         client.take(snapshot);
     }
     bool have_account = !snapshot.me.id.empty() && !snapshot.remembered;
+#ifdef DCORD_INSIDE
+    if (g_owner >= 0)
+        sys::log("files: as user %d, %s", g_owner, g_owner_error == 0 ? "back and forth works" : g_owner_error == 1 ? "REFUSED" : "no way back");
+#endif
     sys::log("step: account %s", have_account ? "ready" : snapshot.remembered ? "remembered" : "not yet");
 
     InputTracker tracker;
@@ -684,6 +691,10 @@ int main()
         if (changed)
         {
             ++frames;
+#ifdef DCORD_INSIDE
+            if (shown > 0 && shown < 6)
+                sys::log("picture %d", shown + 1);
+#endif
             ps4::VideoDecoder::frame_done();
             const std::int64_t left_us = sys::monotonic_us();
             sent = true;

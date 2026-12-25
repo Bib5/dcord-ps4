@@ -51,10 +51,12 @@ APP_MAIN_OBJ = $(addprefix $(B)/,ps4/tests/app_main.cpp.o ps4/ui/video.cpp.o ps4
 $(B)/app_main_test: $(DAVE_LIBS) $(OBJ) $(filter-out %/src/http.c.o,$(CORE_OBJ)) $(APP_MAIN_OBJ) $(B)/app/host/platform_host.cpp.o $(B)/core/ps4/log_ps4.c.o
 	@echo "LD $@"; $(HOST_CXX) -o $@ $(filter-out %.a,$^) $(DAVE_LIBS)
 # The same as a part of another app.
-$(B)/inside_test: $(DAVE_LIBS) $(OBJ) $(filter-out %/src/http.c.o,$(CORE_OBJ)) $(subst app_main.cpp,inside.cpp,$(APP_MAIN_OBJ)) $(B)/app/host/platform_host.cpp.o $(B)/core/ps4/log_ps4.c.o
-	@echo "LD $@"; $(HOST_CXX) -o $@ $(filter-out %.a,$^) $(DAVE_LIBS)
+$(B)/inside_test: $(DAVE_LIBS) $(OBJ) $(filter-out %/src/http.c.o,$(CORE_OBJ)) $(subst app_main.cpp,inside.cpp,$(APP_MAIN_OBJ)) $(B)/real_link.o $(B)/app/host/platform_host.cpp.o $(B)/core/ps4/log_ps4.c.o app/assets/ingame.z
+	@echo "LD $@"; $(HOST_CXX) $(ARCH) -o $@ $(filter-out %.a %.z,$^) $(DAVE_LIBS)
+$(B)/real_link.o: ps4/ui/core_link.c
+	@$(HOST_CC) $(CORE_FLAGS) -DPAYLOADER_PORT=19090 $(foreach f,start reading ready replace,-Dcore_link_$(f)=real_core_link_$(f)) -c $< -o $@
 # Inside a real one: HOST_OBJ are the other app's objects, with its test; its names stay apart from ours.
-$(B)/host/dcord.o: $(OBJ) $(filter-out %/src/http.c.o,$(CORE_OBJ)) $(filter-out %/app_main.cpp.o,$(APP_MAIN_OBJ)) $(B)/app/host/platform_host.cpp.o $(B)/core/ps4/log_ps4.c.o ps4/tests/inside.cpp ps4/tests/app_main.cpp ps4/ui/main.cpp
+$(B)/host/dcord.o: $(OBJ) $(filter-out %/src/http.c.o,$(CORE_OBJ)) $(filter-out %/app_main.cpp.o,$(APP_MAIN_OBJ)) $(B)/real_link.o $(B)/app/host/platform_host.cpp.o $(B)/core/ps4/log_ps4.c.o ps4/tests/inside.cpp ps4/tests/app_main.cpp ps4/ui/main.cpp
 	@mkdir -p $(@D)
 	@$(HOST_CXX) -std=c++20 -w $(FLAGS) $(CORE_INC) -Ips4/tests -DHOST_PROGRAM -MF $@.d -c ps4/tests/inside.cpp -o $(B)/host/inside.o
 	@echo "LD $@"; ld -r -o $@ $(B)/host/inside.o $(filter %.o,$^) $(foreach f,_host_* _sce* __ZN5dcord*,-exported_symbol '$(f)') 2>&1 | grep -v "no platform load command" || true

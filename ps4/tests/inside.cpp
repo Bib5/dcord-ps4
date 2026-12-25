@@ -4,6 +4,9 @@
 // reads the controller, and the account stays connected.
 #define DCORD_INSIDE 1
 #define INSIDE_TEST 1
+#include <signal.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
 #include "app_main.cpp"
 
 static std::atomic<std::uint32_t> held{0};
@@ -37,9 +40,65 @@ static bool until(bool (*what)(), int ms)
 }
 static void press(std::uint32_t button) { held = button, usleep(60000), held = 0, usleep(400000); }
 
-int main()
+// The console as Orbita found it on 25.12.2026: the account's folder does not open, so there is no key; the
+// background program that runs, with its account, tells its state to everyone but the rest only to who has
+// the key; the PayLoader takes what we send.
+static std::atomic<std::size_t> taken_in{0};
+static void serve(int port, void (*one)(int))
+{
+    static struct { int fd; void (*one)(int); } jobs[2];
+    static int n;
+    auto *job = &jobs[n++];
+    *job = {app_core_listen(port), one};
+    pthread_t t;
+    pthread_create(&t, nullptr, [](void *p) -> void *
+                   {
+                       auto *j = static_cast<decltype(job)>(p);
+                       for (int fd; (fd = accept(j->fd, nullptr, nullptr)) >= 0; close(fd))
+                           j->one(fd);
+                       return nullptr; }, job);
+}
+static void take(int fd)
+{
+    static char part[65536];
+    for (ssize_t n; (n = recv(fd, part, sizeof part, 0)) > 0; usleep(2000))
+        taken_in += static_cast<std::size_t>(n);
+}
+
+static pid_t program;
+static int locked_out(dcord::Host &host)
 {
     using namespace hui::pad_bits;
+    locked = true;
+    serve(19090, take);
+    dcord::show(host);
+    check("without the key it takes the screen all the same", until([] { return flips > 0; }, 5000));
+    for (const std::uint32_t b : {kCross, kDown, kUp, kDown, kCross, kCircle, kRight, kSquare, kTriangle, kOptions, kR1, kL1})
+        press(b), dcord::show(host);
+    check("a program goes to the PayLoader", until([] { return taken_in > 1000000; }, 5000));
+    std::printf("     %zu bytes\n", taken_in.load());
+    usleep(12000000); // it does not answer; the core of the app itself starts
+    for (const std::uint32_t b : {kCross, kCircle, kDown, kCross, kCircle})
+        press(b), dcord::show(host);
+    dcord::hide();
+    check("and leaves it", until([] { return !dcord::shown(); }, 2000));
+    std::fflush(stdout);
+    kill(program, SIGKILL), waitpid(program, nullptr, 0); // its ports are free for the next test
+    _exit(ok ? 0 : 1);
+}
+
+int main(int argc, char **argv)
+{
+    using namespace hui::pad_bits;
+    if (argc > 2 && (program = fork()) == 0) // the background program, with a key of its own
+    {
+        if (app_core_tls() != 0 || app_core_key() != 0 || app_core_serve(app_core_listen(9041), 9041) != 0)
+            _exit(1);
+        start_core();
+        for (int i = 0; i < 60 && getppid() != 1; ++i)
+            sleep(1);
+        _exit(0);
+    }
     mkdir("build", 0755), mkdir(DATA_ROOT, 0755), mkdir(DATA_ROOT "/ps4-discord-ui", 0755);
     std::remove(DATA_ROOT "/ps4-discord-ui/settings.bin");
     // The other app: two pictures of its own, one of them on the screen.
@@ -54,6 +113,8 @@ int main()
     static dcord::Host host;
     host.video = video, host.first_picture = 4, host.pad = 1, host.user = 1;
     host.assets = "app/assets", host.name = "Orbita";
+    if (argc > 2)
+        return usleep(700000), host.assets = argv[2], locked_out(host); // argv[2]: assets with the background program
     check("nothing runs before it is asked for", !dcord::now().started && !dcord::shown() && reads == 0);
     before = flips;
     std::int64_t from = us();

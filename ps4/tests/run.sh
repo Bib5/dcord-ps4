@@ -32,6 +32,7 @@ run() { # name command...
     run app_main "$B/app_main_test"
     run app_main_focus "$B/app_main_test" focus
     run inside "$B/inside_test"
+    run inside_locked "$B/inside_test" locked app/assets
     run resident "$B/resident_test"
     run leave "$B/leave_test" "$B/leave/wrapped.dylib" "$B/leave/plain.dylib"
     run start "$B/start_test"

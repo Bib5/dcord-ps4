@@ -9,6 +9,8 @@ extern "C" {
 #define CORE_PORT 9041
 
 // 1 if a core answers on CORE_PORT to the key in the file (which it loads).
+// Called with 1 before the key is opened and with 0 after it: whoever runs as another user than apps do.
+extern void (*core_link_files)(int);
 int core_link_ready(const char *key_path);
 // The core that answered is not `build`, this app's own: asks it to leave. 1 if it does; core_link_start
 // then waits until it is gone. 0: the same version, or one too old to know how (the console has to restart).

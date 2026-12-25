@@ -111,6 +111,7 @@ Decoded decode(Kind kind, std::string_view data)
 
 std::string write_atomic(const std::string &path, std::string_view data)
 {
+    const AsOwner owner;
     const std::string temporary = path + ".tmp";
     const int fd = ::open(temporary.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd < 0)
@@ -130,8 +131,6 @@ std::string write_atomic(const std::string &path, std::string_view data)
         }
         written += static_cast<std::size_t>(result);
     }
-    if (g_owner >= 0)
-        (void)!::chown(temporary.c_str(), static_cast<uid_t>(g_owner), 0);
     if (::fsync(fd) != 0)
     {
         const std::string error = errno_text("fsync");
@@ -201,10 +200,8 @@ bool read_file(const std::string &path, std::string *data, std::size_t max_bytes
 
 bool ensure_directory(const std::string &path)
 {
-    const bool made = ::mkdir(path.c_str(), 0755) == 0;
-    if (made && g_owner >= 0)
-        (void)!::chown(path.c_str(), static_cast<uid_t>(g_owner), 0);
-    if (made || errno == EEXIST)
+    const AsOwner owner;
+    if (::mkdir(path.c_str(), 0755) == 0 || errno == EEXIST)
     {
         struct stat info
         {
