@@ -47,7 +47,7 @@ The pictures come from the app's own renderer, with an invented account.
 
 - **Mute in a game:** hold the touchpad button and R3 together. For deafen, the touchpad button and L3. You can change both in **Settings → In games**.
 - **Close or quit:** if you close the app from the PS4's menu, Dcord stays connected in the background and you still get notifications. **Quit**, inside Dcord, stops calls and notifications until you open it again.
-- **Update:** Dcord does not tell you about new versions, so look at the [releases](https://github.com/Bib5/dcord-ps4/releases). Install the new `.pkg` the same way. If the console refuses it, delete the old app first: your sign-in and settings stay. If Dcord then asks for a restart of the console, the old background program is still running.
+- **Update:** Dcord does not tell you about new versions, so look at the [releases](https://github.com/Bib5/dcord-ps4/releases). Delete the old app, then install the new `.pkg` the same way. Your sign-in and settings stay. If Dcord then asks for a restart of the console, the old background program is still running.
 - **Remove:** choose **Log out** in Dcord, delete the app, and restart the console. Logs and settings stay in `/data`, in files and folders whose names begin with `ps4-discord`. You can delete them over FTP.
 
 ### If something goes wrong
