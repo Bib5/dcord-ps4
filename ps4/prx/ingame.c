@@ -364,8 +364,10 @@ static int keep_call(const game_state *g, int64_t app_seen, int64_t t)
 {
     if (t - app_seen < APP_SILENT_MS) return 1;
     if (g->console.game)
-        return g->carrying || g->console.app_present || llabs(g->since - app_seen) < APP_CLOSED_MS;
-    return (g->carrying || g->console.app_present) && t - (g->last > app_seen ? g->last : app_seen) < NO_GAME_MS;
+        return g->carrying || g->console.app_present || llabs(g->since - app_seen) < (g->console.launcher_present ? NO_GAME_MS : APP_CLOSED_MS);
+    // With another home screen the PS button closes our app instead of putting it aside: the user is on the way
+    // to a game, the same as between two games.
+    return (g->carrying || g->console.app_present || g->console.launcher_present) && t - (g->last > app_seen ? g->last : app_seen) < NO_GAME_MS;
 }
 
 static void step(game_state *g, int64_t t)
@@ -443,7 +445,7 @@ static void power_step(int64_t t)
     if ((state == SYSTEM_SUSPENDING || state == SYSTEM_TURNING_OFF) && state != working && !app_core_asleep()) {
         resting = 1;
         app_core_rest();
-        LOG("power: disconnected, the console can sleep");
+        LOG("power: asked to disconnect"); // the console often stands still before it is done
     } else if (resting && state == working) {
         resting = 0;
         if (app_core_asleep()) app_core_wake();

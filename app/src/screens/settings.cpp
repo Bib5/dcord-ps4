@@ -215,7 +215,7 @@ constexpr Section kSections[] = {
     {"Sounds and controls", "How the app sounds and moves."},
     {"Privacy", "What is kept on the console and who can see it."},
 #ifdef DCORD_PS4 // whose work this is, and that it is the PS4 one: what the author of dcord asked for
-    {"About", "An unofficial PS4 port of dcord by abhi245y, with his permission."},
+    {"About", "An unofficial PS4 port of dcord by abhi245y, with the author's permission."},
 #else
     {"About", "This build and where it comes from."},
 #endif

@@ -122,6 +122,7 @@ static void decisions(void)
 {
     // games: PS1 ones and ports too; not the console, not Dcord, not what is not a title ID
     assert(game_title("CUSA16602") && game_title("SCUS00000") && game_title("SMOB00064"));
+    assert(!game_title("IFPS00001") && !game_title("IFPS00002") && !game_title("ITEM00001")); // home screens
     assert(!game_title("NPXS20001") && !game_title("DCPS00001") && !game_title("DCPS00002") && !game_title("") && !game_title("CUSA1660") && !game_title("cusa16602"));
     const int64_t t = 1000000;
     game_state g = {0};
@@ -130,6 +131,13 @@ static void decisions(void)
     g.console.app_present = 1;
     assert(keep_call(&g, t - 5000, t));    // in the console's menu
     assert(!keep_call(&g, t - 61000, t));  // forgotten there
+    // another home screen: the PS button closed our app, and a game is chosen there
+    g = (game_state){.console = {.launcher_present = 1}};
+    assert(keep_call(&g, t - 40000, t) && !keep_call(&g, t - 61000, t));
+    g = (game_state){.console = {.game = 1, .launcher_present = 1}, .since = t - 1000};
+    assert(keep_call(&g, t - 41000, t) && !keep_call(&g, t - 62000, t));
+    g.console.launcher_present = 0;
+    assert(!keep_call(&g, t - 41000, t));
     g = (game_state){.console = {.game = 1, .app_present = 1}, .since = 10, .last = t};
     assert(keep_call(&g, t - 900000, t));  // in a game, for any length of time
     g.console.app_present = 0;

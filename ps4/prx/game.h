@@ -8,13 +8,18 @@
 // the second would have had the plugin loaded into it during a call.
 static inline int app_title(const char *t) { return strcmp(t, "DCPS00001") == 0 || strcmp(t, "DCPS00002") == 0; }
 
+// Home screens that take the place of the console's, and the services behind their PS button, which run all
+// the time: Itemzflow (ITEM00001, ITEM00002) and Orbita, made from it (IFPS00001, IFPS00002). Not games.
+#define HAS_LAUNCHER 1
+static inline int launcher_title(const char *t) { return strncmp(t, "ITEM", 4) == 0 || strncmp(t, "IFPS", 4) == 0; }
+
 // A title ID: four letters and five digits. CUSA for PS4 games, others for ports and PS1 games;
 // NPXS are the console's own programs.
 static inline int game_title(const char *t)
 {
     for (int i = 0; i < 9; i++)
         if (i < 4 ? t[i] < 'A' || t[i] > 'Z' : t[i] < '0' || t[i] > '9') return 0;
-    return !t[9] && strncmp(t, "NPXS", 4) != 0 && !app_title(t);
+    return !t[9] && strncmp(t, "NPXS", 4) != 0 && !app_title(t) && !launcher_title(t);
 }
 
 typedef struct {
@@ -22,6 +27,7 @@ typedef struct {
     char title[10];
     char name[32];   // of the program: eboot.bin, but Call of Duty moves on to default.elf
     int app_present; // the Dcord app's process exists (running or frozen)
+    int launcher_present; // the PS button leads to another home screen, not to the console's
 } console_state;
 
 // Every offset in game.c is for this firmware. On another one the game is never looked at: no plugin,

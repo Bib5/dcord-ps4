@@ -96,6 +96,7 @@ It works with this version: four times out of four, after chatting (twice), with
 
 The call and the microphone worked in 14 games. GTA V crashed once and worked the next time.
 Minecraft (CUSA00265) is not tested: on this console it is very slow without Dcord too.
+Home screens like Itemzflow and Orbita are not taken for games, and the call stays for a minute while you choose a game there (since 1.0.1, tested only on a computer so far).
 If a game crashes right after the plugin loads, the app remembers it and waits longer the next time.
 
 ## How it works

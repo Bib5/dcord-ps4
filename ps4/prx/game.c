@@ -34,15 +34,17 @@ void console_look(console_state *out)
         char title[10], name[sizeof out->name];
         if (kernel_copyout(p + PROC_TITLE, title, sizeof title) != 0 || title[9])
             continue;
-        const int app = app_title(title);
-        if (!app && !game_title(title))
+        const int app = app_title(title), launcher = launcher_title(title);
+        if (!app && !launcher && !game_title(title))
             continue;
         if (app) out->app_present = 1;
+        if (launcher) out->launcher_present = 1;
         if (kernel_copyout(p + PROC_NAME, name, sizeof name) != 0)
             continue;
         name[sizeof name - 1] = 0;
-        if (app) { // GoldHEN looks for the game by name, and our app has the same one
-            if (strcmp(name, EBOOT) == 0) kernel_copyin("dcord-app", p + PROC_NAME, sizeof "dcord-app");
+        _Static_assert(sizeof "home-menu" == sizeof "dcord-app", "one size for both");
+        if (app || launcher) { // GoldHEN looks for the game by name, and these have the same one
+            if (strcmp(name, EBOOT) == 0) kernel_copyin(app ? "dcord-app" : "home-menu", p + PROC_NAME, sizeof "dcord-app");
         } else if (!out->game) { // the list starts with the newest process
             out->game = p;
             memcpy(out->title, title, sizeof title);

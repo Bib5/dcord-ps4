@@ -47,7 +47,7 @@ for t in dave members changes resume http_keep core_link recall login files font
     run "$t" "$B/${t}_test"
 done &
 {
-    for t in ogg_opus voice_note markdown member_list mixer video_dec film heap kept; do
+    for t in ogg_opus voice_note markdown member_list mixer video_dec film heap kept look; do
         run "$t" "$B/${t}_test"
     done
     for page in home servers friends dms chat channels emoji voice; do

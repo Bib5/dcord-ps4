@@ -6,7 +6,7 @@
 TITLE_ID := DCPS0000$(if $(TEST),2,1)
 TITLE_NAME := Dcord PS4$(if $(TEST), (test))
 CONTENT_ID := IV0000-$(TITLE_ID)_00-DCORDPS4PORT0000
-VERSION := 01.00
+VERSION := 01.01
 # A new folder for each package: nothing is deleted and no old files stay in the package.
 PKG := build/pkg-$(shell date +%m%d-%H%M%S)
 TOOL := $(OO)/bin/macos
