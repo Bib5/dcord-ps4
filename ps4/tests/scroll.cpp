@@ -5,7 +5,7 @@
 // dock at 52), and that is fine. Many more sizes means something asks for it while it moves: a request
 // and a decode for each step of the way, and the initial in its place until each one arrives.
 constexpr int kSizes = 5;
-// scroll [servers|friends|dms|chat|channels|emoji|home|voice] [seconds], for finding where the work goes. With check in place of the seconds, every
+// scroll [servers|friends|dms|chat|menu|channels|emoji|home|voice] [seconds], for finding where the work goes. With check in place of the seconds, every
 // frame is also drawn from nothing, without what was kept from the ones before: the pictures have to be the same.
 #include "app/shell.hpp"
 #include "app/text_engine.hpp"
@@ -131,7 +131,7 @@ int main(int argc, char **argv)
     std::vector<std::uint32_t> pixels[2] = {std::vector<std::uint32_t>(1920 * 1080), std::vector<std::uint32_t>(1920 * 1080)};
     std::vector<std::uint32_t> plain(1920 * 1080);
     int frames = 0, pieces = 0, worst = 0, apart = 0;
-    double drawing = 0;
+    double drawing = 0, most = 0; // the dearest single frame
     const auto step = [&](std::uint32_t button, Direction nav)
     {
         InputFrame in;
@@ -139,9 +139,10 @@ int main(int argc, char **argv)
         shell.update(in, 1.0f / 60.0f);
         shell.compose(renderer);
         shaper.upload(renderer.batch());
-        const double before = instructions();
+        const double before = instructions(), at_first = drawing;
         pieces += renderer.present({pixels[frames & 1].data(), 1920, 1080, 1920, true}, true);
         drawing += instructions() - before;
+        most = std::max(most, drawing - at_first);
         if (check)
         {
             const std::vector<std::uint32_t> &shown = pixels[frames & 1];
@@ -162,10 +163,12 @@ int main(int argc, char **argv)
     else if (what == "friends" || what == "dms")
         for (int i = 0; i < (what == "dms" ? 3 : 1); ++i)
             step(button(Action::page_next), Direction::none), wait(30);
-    else if (what == "chat" || what == "channels" || what == "emoji")
+    else if (what == "chat" || what == "menu" || what == "channels" || what == "emoji")
     {
         step(0, Direction::down), wait(20), step(button(Action::confirm), Direction::none), wait(60);
-        if (what != "chat")
+        if (what == "menu")
+            step(0, Direction::up), wait(30); // onto a message
+        else if (what != "chat")
             step(button(what == "channels" ? Action::menu : Action::l3), Direction::none), wait(60);
     }
     else if (what == "voice") // people who talk in turns, on the call's own page
@@ -175,7 +178,7 @@ int main(int argc, char **argv)
         step(0, Direction::up), wait(30); // from the buttons of the call up to the faces
     }
     wait(60);
-    frames = pieces = 0, drawing = 0;
+    frames = pieces = 0, drawing = most = 0;
     const double from = instructions();
     timespec a{}, b{};
     clock_gettime(CLOCK_MONOTONIC, &a);
@@ -195,8 +198,10 @@ int main(int argc, char **argv)
             s.connection = discord::Connection::reconnecting, wait(20);
             s.connection = discord::Connection::ready, wait(25);
         }
+        for (int i = 0; i < 6 && what == "menu"; ++i) // a list of options opens, the focus goes down it, it closes
+            step(button(Action::confirm), Direction::none), wait(12), step(0, Direction::down), wait(12), step(button(Action::back), Direction::none), wait(12);
         for (const Direction way : {Direction::down, Direction::up})
-            for (int i = 0; i < 14 && what != "voice"; ++i)
+            for (int i = 0; i < 14 && what != "voice" && what != "menu"; ++i)
                 step(0, what == "chat" ? (way == Direction::down ? Direction::up : Direction::down) : what == "home" ? (i % 2 ? Direction::left : Direction::right) : way), wait(10);
         clock_gettime(CLOCK_MONOTONIC, &b);
     } while (b.tv_sec - a.tv_sec < seconds);
@@ -218,5 +223,5 @@ int main(int argc, char **argv)
         }
         return apart == 0 && many <= kSizes ? 0 : 1;
     }
-    std::printf("%s: %d frames, %.2f M instructions a frame (%.2f of them drawing), %.2f ms, %.0f pieces\n", what.c_str(), frames, all / frames / 1e6, drawing / frames / 1e6, ms, static_cast<double>(pieces) / frames);
+    std::printf("%s: %d frames, %.2f M instructions a frame (%.2f of them drawing, the dearest %.2f), %.2f ms, %.0f pieces\n", what.c_str(), frames, all / frames / 1e6, drawing / frames / 1e6, most / 1e6, ms, static_cast<double>(pieces) / frames);
 }
