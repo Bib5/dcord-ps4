@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Refuses a program that needs a library which the console does not load by itself for a game.
+"""Refuses a program that needs a library which the console does not load by itself for a game, or that
+still has OpenOrbis' own guard of function statics (ps4/ui/once.cpp says why).
 
-Its absence does not show when building: the first call stops the app on the PS4
-(PRX_NOT_RESOLVED_FUNCTION). Usage: check_libs.py <llvm-readelf> <app.elf>
+Neither shows when building: the first call stops the app on the PS4 (PRX_NOT_RESOLVED_FUNCTION), and two
+threads at one static do so now and then. Usage: check_libs.py <llvm-readelf> <app.elf>
 """
 import re
 import subprocess
@@ -21,4 +22,7 @@ if not needed:
 missing = needed - LOADED
 if missing:
     sys.exit("the console does not load by itself:" + ", ".join(sorted(missing)))
+with open(sys.argv[2], "rb") as program:
+    if b"detected recursive initialization" in program.read():
+        sys.exit("OpenOrbis' __cxa_guard_acquire is in it: link ps4/ui/once.cpp")
 print("libraries ok:", ", ".join(sorted(needed)))
