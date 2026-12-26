@@ -46,6 +46,8 @@ std::string live_line(const discord::Voice &v)
     if (v.broadcast_fps > 0)
         line += " · " + std::to_string(v.broadcast_lines) + "p at " + std::to_string(v.broadcast_fps) + " fps · " +
                 std::to_string(v.broadcast_kbps / 1000) + "." + std::to_string(v.broadcast_kbps / 100 % 10) + " Mbit/s";
+    constexpr const char *kSound[] = {"", " · with sound", " · no sound from the PS4", " · sound off: the call was in it"};
+    line += kSound[v.broadcast_sound];
     if (v.viewers > 0)
         line += " · " + std::to_string(v.viewers) + " watching";
     return line;

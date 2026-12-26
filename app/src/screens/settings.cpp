@@ -344,6 +344,7 @@ std::vector<Row> build_rows(int section, const discord::Snapshot &s, const hui::
         Row bits = bitrate_row(0, s.prefs.golive_bitrate);
         bits.desc = bits.level ? "Lower it if viewers stutter." : "Fits the resolution and frame rate.";
         share.push_back(bits);
+        share.push_back(toggle_row("Sound", "What the TV plays, without the call. From the next Go Live on.", "golive_sound", s.prefs.golive_sound));
         return share;
 #endif
         std::vector<Row> rows = {

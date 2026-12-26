@@ -2939,6 +2939,7 @@ void Client::poll_voice()
             voice.broadcast_lines = clamp_num(num(v["broadcast"], "lines", 0.0), 0, 0, 4320);
             voice.broadcast_fps = clamp_num(num(v["broadcast"], "fps", 0.0), 0, 0, 240);
             voice.broadcast_kbps = clamp_num(num(v["broadcast"], "kbps", 0.0), 0, 0, 1000000);
+            voice.broadcast_sound = clamp_num(num(v["broadcast"], "sound", 0.0), 0, 0, 3);
             voice.viewers = clamp_num(num(v["broadcast"], "viewers", 0.0), 0, 0, 1000000);
             voice.replug = text(v["broadcast"], "controller");
             voice.backend = text(v["broadcast"], "backend");
@@ -2971,6 +2972,7 @@ void Client::poll_voice()
             prefs.golive_bitrate = clamp_num(num(p, "golive_bitrate", 0.0), 0, 0, 19);
             prefs.golive_size = clamp_num(num(p, "golive_size", 0.0), 0, 0, 3);
             prefs.golive_fps = clamp_num(num(p, "golive_fps", 0.0), 0, 0, 2);
+            prefs.golive_sound = num(p, "golive_sound", 1.0) != 0.0;
             prefs.mic_gain = clamp_num(num(p, "mic_gain", 5.0), 5, 0, 10);
             prefs.mic_sensitivity = clamp_num(num(p, "mic_sensitivity", 5.0), 5, 0, 10);
             prefs.call_volume = clamp_num(num(p, "call_volume", 5.0), 5, 0, 10);

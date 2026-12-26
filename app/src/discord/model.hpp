@@ -509,6 +509,7 @@ struct Voice
     std::string broadcast_error;  // why it stopped, when it did
     std::string broadcast_note;   // PS4: while it is live, what the user should do
     int broadcast_lines = 0, broadcast_fps = 0, broadcast_kbps = 0, viewers = 0; // PS4: what goes out, counted (0: not yet)
+    int broadcast_sound = 0; // PS4: 0 none, 1 the console's, 2 the console gives none, 3 stopped, the call was in it
     std::string replug;           // before Go Live: "ok", "replug" or "unknown" (bc_controller)
     std::string backend;          // how Go Live runs (or would): "wireless" or "remote_play"
     bool paired = false;          // Go Live's Remote Play pairing with the console exists
@@ -604,6 +605,7 @@ struct Prefs
     int golive_method = 0; // 0 hardware encoder (default), 1 Remote Play (legacy)
     int golive_bitrate = 0; // 0 recommended for the quality, n: n + 1 Mbit/s
     int golive_size = 0, golive_fps = 0; // PS4: Auto, 720p, 540p, 360p; Auto, 30, 60
+    bool golive_sound = true; // PS4: viewers hear the console
     int mic_gain = 5;       // 0..10, 5 = as captured
     int mic_sensitivity = 5; // 0..10, higher picks up quieter speech
     int call_volume = 5;    // 0..10, the voices heard: 5 = as received
@@ -649,6 +651,8 @@ struct Prefs
             golive_size = value;
         else if (key == "golive_fps")
             golive_fps = value;
+        else if (key == "golive_sound")
+            golive_sound = value != 0;
         else if (key == "mic_gain")
             mic_gain = value;
         else if (key == "mic_sensitivity")

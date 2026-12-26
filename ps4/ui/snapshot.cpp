@@ -77,7 +77,10 @@ static void screens_of_a_stream(discord::Snapshot &s, FakeStream &stream, std::u
     press(0, Direction::right), press(0, Direction::right);
     look("voice-golive-focus");
     s.voice.broadcast = "live", s.voice.broadcast_lines = 720, s.voice.broadcast_fps = 60, s.voice.broadcast_kbps = 4100, s.voice.viewers = 2;
+    s.voice.broadcast_sound = 1;
     look("voice-golive-on");
+    s.voice.broadcast_sound = 3;
+    look("voice-golive-no-sound");
     s.voice.broadcast_note = "Open a game: this method shows only games.";
     look("voice-golive-no-game");
     s.voice.broadcast = "off", s.voice.broadcast_note.clear();

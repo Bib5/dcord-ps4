@@ -340,6 +340,7 @@ void apply_voice(Snapshot &s, const Request &r)
     case Request::Kind::voice_broadcast:
         s.voice.broadcast = r.on ? "live" : "off";
         s.voice.broadcast_lines = 720, s.voice.broadcast_fps = 60, s.voice.broadcast_kbps = 4100, s.voice.viewers = 2;
+        s.voice.broadcast_sound = 1;
         break;
     case Request::Kind::voice_output:
         s.voice.output_tv = r.tv;
