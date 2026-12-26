@@ -38,7 +38,7 @@ WEBP_SRC := $(wildcard $(WEBP)/src/dec/*.c $(WEBP)/src/demux/*.c $(WEBP)/src/dsp
 # ps4/ui comes first: its gfx/ headers replace the OpenGL ones.
 # TEST=1 (with TITLE=1 or PS4=1): a second app, installed beside the first one, for trying things out, with a
 # background program, a plugin and files of its own (dcord_test.h).
-FLAGS := -O2 -DDCORD_PS4 $(if $(TEST),-DDCORD_TEST=1) $(ARCH) -MMD -Ips4/ui -Iapp/src -Iapp/host -isystem $(HB) -isystem $(WEBP)/src -isystem .deps/src
+FLAGS := -O2 -DDCORD_PS4 $(if $(TEST),-DDCORD_TEST=1) $(ARCH) -MMD -MP -Ips4/ui -Iapp/src -Iapp/host -isystem $(HB) -isystem $(WEBP)/src -isystem .deps/src
 include ps4/ui/core.mk
 OBJ := $(UI:%=$(B)/%.o) $(STB:%=$(B)/%.o) $(WEBP_SRC:%=$(B)/%.o) $(B)/$(HB)/harfbuzz.cc.o
 
