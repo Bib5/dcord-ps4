@@ -40,7 +40,7 @@ void log_printf(const char *f, ...)
 enum { RATE = 48000, PERIOD = 256, DELAY = RATE * 130 / 1000, SECONDS = 9, CALL = 960 };
 typedef struct { uint32_t size, next, time, end; } head;
 enum { SIZE = 0x10000, IN_BLOCKS = 0xf010 };
-static char *restrict_memory, *full_memory;
+static char *restrict_memory, *full_memory, *aux_memory;
 static char *memory_with_an_end(void)
 {
     char *const p = mmap(NULL, 2 * SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
@@ -56,7 +56,7 @@ static int game_plays, voice_restricted;
 const void *sound_memory(int which)
 {
     opened++;
-    return absent ? NULL : which == SOUND_FULL ? full_memory : restrict_memory;
+    return absent ? NULL : which == SOUND_FULL ? full_memory : which == SOUND_AUX ? aux_memory : restrict_memory;
 }
 void sound_give_back(const void *p) { assert(p), opened--; }
 
@@ -83,6 +83,8 @@ static float at(int i, int side, int with_voice)
     if (with_voice && i >= DELAY && i - DELAY < SECONDS * RATE) v += voice[i - DELAY] * 0.8f;
     return v;
 }
+static int menu_sounds; // the console's own, only in "full": a tick of 40 ms twice a second
+static float menu(int i) { return menu_sounds && i % (RATE / 2) < RATE / 25 ? 0.05f * sinf(2 * (float)M_PI * 900 * (float)i / RATE) : 0; }
 static void put_end(char *memory, uint32_t end)
 {
     __atomic_store_n((uint64_t *)(void *)(memory + 8), (uint64_t)end << 32 | (uint32_t)tls_now_ms(), __ATOMIC_RELEASE);
@@ -92,6 +94,7 @@ static void *service(void *unused)
     (void)unused;
     head *const r = (head *)(void *)restrict_memory, *const f = (head *)(void *)full_memory;
     *r = (head){SIZE, 16, 0, 16}, *f = (head){(uint32_t)full_size, 16, 0, 16};
+    memcpy(aux_memory, r, sizeof *r); // nothing ever plays there
     const int64_t from = tls_now_ms();
     uint32_t re = 16, fe = 16;
     for (uint32_t seed = 5; nonsense && serving; usleep(200)) {
@@ -111,7 +114,7 @@ static void *service(void *unused)
         }
         r->next = re, put_end(restrict_memory, re);
         for (int k = 0; k < PERIOD && full_size == SIZE; k++) {
-            const float v[2] = {at(i + k, 0, 1), at(i + k, 1, 1)};
+            const float v[2] = {at(i + k, 0, 1) + menu(i + k), at(i + k, 1, 1) + menu(i + k)};
             memcpy(full_memory + fe, v, 8);
             if ((fe += 8) == SIZE) fe = 16;
         }
@@ -128,16 +131,15 @@ static void *service(void *unused)
     }
     return NULL;
 }
-static void *caller(void *unused) // the mixer of the call: 20 ms each, only while someone speaks
+static void *caller(void *unused) // the mixer of the call: 20 ms each, also while nobody speaks (play() in src/voice_audio.c)
 {
     (void)unused;
     const int64_t from = tls_now_ms();
     for (int i = 0; serving && i + CALL <= SECONDS * RATE; i += CALL) {
         while ((tls_now_ms() - from) * RATE / 1000 < i) usleep(1000);
         int16_t pcm[2 * CALL];
-        int any = 0;
-        for (int k = 0; k < CALL; k++) pcm[2 * k] = pcm[2 * k + 1] = (int16_t)(voice[i + k] * 32767), any |= pcm[2 * k];
-        if (any) sound_call(pcm, CALL);
+        for (int k = 0; k < CALL; k++) pcm[2 * k] = pcm[2 * k + 1] = (int16_t)(voice[i + k] * 32767);
+        sound_call(pcm, CALL);
     }
     return NULL;
 }
@@ -247,13 +249,39 @@ static void any_head(int how)
     sound_stop();
     check(how == 1 ? "a head that points between frames or a little outside: nothing is read there" : "a head that points anywhere: the same", 1);
 }
+#ifdef SOUND_MEASURE
+static void measured(int plays)
+{
+    menu_sounds = 1, begin(plays, 1), usleep(5700000);
+    sound_stop();
+    double alike = 0, times = 0, left = 0, filtered = 0, before = 0, then = 0;
+    int off = -1, late = 0;
+    long long place;
+    const char *a = strstr(said, "measure: \"restrict\" in"), *b = strstr(said, "measure: the call in \"full\"");
+    printf("%s", said);
+    if (plays) {
+        const int n = a ? sscanf(a, "measure: \"restrict\" in \"full\": alike %lf, %d frames off, times %lf", &alike, &off, &times) : 0;
+        check("the game is in both rings at the same place, but for a period that came between the two looks", n == 3 && off % PERIOD == 0 && abs(off) <= 2 * PERIOD && fabs(times - 1) < 0.02);
+    }
+    const int n = b ? sscanf(b, "measure: the call in \"full\" without \"restrict\": alike %lf, %d ms later (place %lld), times %lf, %lf dB left, %lf with a filter; loudest %lf, then %lf",
+                             &alike, &late, &place, &times, &left, &filtered, &before, &then) : 0;
+    check("the call is found, as loud as it is, and taken out: the menu's sounds are left", n == 8 && fabs(times - 0.8) < 0.02 && before > 0.1 && then > 0.045 && then < 0.055);
+    check("it is not in \"restrict\"", !strstr(said, "the call in \"restrict\": alike 0.9") && !strstr(said, "the call in \"aux\""));
+}
+static void measured_in_a_game(void) { measured(1); }
+static void measured_in_the_menu(void) { measured(0); }
+#endif
 static void near(void) { any_head(1); }
 static void far(void) { any_head(2); }
 
 int main(void)
 {
-    restrict_memory = memory_with_an_end(), full_memory = memory_with_an_end();
-    static void (*const cases[])(void) = {game_and_voices, echo, echo_alone, silence, nothing, restarted, in_blocks, near, far};
+    restrict_memory = memory_with_an_end(), full_memory = memory_with_an_end(), aux_memory = memory_with_an_end();
+    static void (*const cases[])(void) = {game_and_voices, echo, echo_alone, silence, nothing, restarted, in_blocks, near, far,
+#ifdef SOUND_MEASURE
+        measured_in_a_game, measured_in_the_menu,
+#endif
+    };
     int bad = 0, status;
     for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) // each in a process of its own, all at once
         if (!fork()) {

@@ -47,7 +47,7 @@ run() { # name command...
     run share make -f ps4/ui/Makefile share-test
     run realloc "$B/realloc_test" "$B/realloc/malloc.elf"
 } &
-for t in dave golive sound members changes resume http_keep core_link recall login files fonts small rtp_in mic once json_trim big_account roots lists; do
+for t in dave golive sound sound_measure members changes resume http_keep core_link recall login files fonts small rtp_in mic once json_trim big_account roots lists; do
     run "$t" "$B/${t}_test"
 done &
 {

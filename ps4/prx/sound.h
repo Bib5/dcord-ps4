@@ -16,6 +16,6 @@ int sound_state(void);
 void sound_call(const int16_t *stereo, int frames); // what the call plays, as it leaves
 
 // The memory: a ring behind a head of 16 bytes, SOUND_SIZE in all. Someone else writes it all the time; we only read.
-enum { SOUND_RESTRICT, SOUND_FULL, SOUND_SIZE = 0x10000 };
+enum { SOUND_RESTRICT, SOUND_FULL, SOUND_AUX, SOUND_SIZE = 0x10000 };
 const void *sound_memory(int which); // NULL when it cannot be had; ps4/tests/sound.c has another
 void sound_give_back(const void *p);

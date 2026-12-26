@@ -63,8 +63,18 @@ static struct { float at[PAST]; int64_t end; float sum; int n; } call; // end: n
 static pthread_mutex_t call_lock = PTHREAD_MUTEX_INITIALIZER;
 static atomic_int state;
 
+#ifdef DCORD_TEST
+#define SOUND_MEASURE
+#endif
+#ifdef SOUND_MEASURE
+#include "sound_measure.h"
+#endif
+
 void sound_call(const int16_t *stereo, int frames)
 {
+#ifdef SOUND_MEASURE
+    measure_call(stereo, frames);
+#endif
     if (atomic_load(&state) != SOUND_ON) return;
     pthread_mutex_lock(&call_lock);
     const int64_t now = tls_now_ms() * LOW / 1000;
@@ -137,6 +147,9 @@ static void *sound_main(void *unused)
     static heard with, all; // "restrict", which is sent, and "full", to know that a call would be recognised
     memset(&with, 0, sizeof with), memset(&all, 0, sizeof all);
     ring sent = {0}, full = {0};
+#ifdef SOUND_MEASURE
+    ring aux = {0};
+#endif
     int err = 0, waiting = 0, compared = 0;
     OpusEncoder *const opus = opus_encoder_create(RATE, 2, OPUS_APPLICATION_AUDIO, &err);
     if (!opus) {
@@ -162,6 +175,10 @@ static void *sound_main(void *unused)
                 continue;
             }
             if (compared < 10) ring_open(&full, SOUND_FULL); // without it nothing is lost
+#ifdef SOUND_MEASURE
+            compared = 0, ring_close(&aux);
+            if (ring_open(&aux, SOUND_AUX) == 0 && full.at && aux.read && full.read) aux.read = full.read = sent.read; // written together
+#endif
             if (first) LOG("sound: the console's mix%s", full.at ? "" : ", \"restrict\" only");
             if (atomic_load(&state) != SOUND_ECHO) atomic_store(&state, SOUND_ON);
             new_at = now;
@@ -170,10 +187,23 @@ static void *sound_main(void *unused)
             const int n = full.at ? ring_read(&full, more, FRAME) : 0;
             if (!n) break;
             hear(&all, more, n);
+#ifdef SOUND_MEASURE
+            measure_ring(1, more, n);
+#endif
         }
+#ifdef SOUND_MEASURE
+        for (float more[2 * FRAME];;) {
+            const int n = aux.at ? ring_read(&aux, more, FRAME) : 0;
+            if (!n) break;
+            measure_ring(2, more, n);
+        }
+#endif
         for (;;) {
             const int n = ring_read(&sent, pcm + 2 * waiting, FRAME - waiting);
             if (n) new_at = now;
+#ifdef SOUND_MEASURE
+            measure_ring(0, pcm + 2 * waiting, n);
+#endif
             if ((waiting += n) < FRAME) break;
             waiting = 0, frames++;
             hear(&with, pcm, FRAME);
@@ -189,13 +219,18 @@ static void *sound_main(void *unused)
             const int size = opus_encode(opus, whole, FRAME, packet, sizeof packet);
             if (size > 0) give(packet, (size_t)size), packets++;
         }
+#ifdef SOUND_MEASURE
+        measure(now);
+#endif
         if (now - asked_at >= EVERY_MS) {
             asked_at = now;
             const float in = alike(&with), in_all = full.at ? alike(&all) : -1;
             if (in >= 0 || in_all >= 0) {
                 if (compared < 10 || with.times)
                     LOG("sound: the call in what viewers hear: %.2f (%d ms, %d in a row); in all that plays: %.2f (%d ms, %d in a row)", in, with.delay * 1000 / LOW, with.times, in_all, all.delay * 1000 / LOW, all.times);
+#ifndef SOUND_MEASURE
                 if (++compared == 10) ring_close(&full); // known by now
+#endif
             }
             if (with.times == 3 && atomic_load(&state) == SOUND_ON) {
                 LOG("sound: viewers would hear themselves, so no more of it");
@@ -209,6 +244,9 @@ static void *sound_main(void *unused)
         usleep(PERIOD_MS * 1000);
     }
     ring_close(&sent), ring_close(&full);
+#ifdef SOUND_MEASURE
+    ring_close(&aux), measure_end();
+#endif
     opus_encoder_destroy(opus);
     return NULL;
 }
@@ -237,7 +275,7 @@ int sound_state(void) { return atomic_load(&state); }
 #include <sys/mman.h>
 const void *sound_memory(int which)
 {
-    const char *const name = which == SOUND_FULL ? "/shm_acap.full" : "/shm_acap.restrict";
+    const char *const name = which == SOUND_FULL ? "/shm_acap.full" : which == SOUND_AUX ? "/shm_acap.aux" : "/shm_acap.restrict";
     const int fd = shm_open(name, O_RDONLY, 0);
     if (fd < 0) {
         LOG("sound: %s: %d", name, errno);
