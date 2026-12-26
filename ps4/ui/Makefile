@@ -36,8 +36,8 @@ UI := $(APP) ps4/ui/gfx/gl_batch.cpp ps4/ui/gfx/renderer.cpp
 STB := $(wildcard app/src/third_party/stb/*.c)
 WEBP_SRC := $(wildcard $(WEBP)/src/dec/*.c $(WEBP)/src/demux/*.c $(WEBP)/src/dsp/*.c $(WEBP)/src/utils/*.c)
 # ps4/ui comes first: its gfx/ headers replace the OpenGL ones.
-# TEST=1 (with TITLE=1): a second app, installed beside the first one, for trying things out. It shares
-# the account, the settings and the background program with it, and keeps a log of its own.
+# TEST=1 (with TITLE=1 or PS4=1): a second app, installed beside the first one, for trying things out, with a
+# background program, a plugin and files of its own (dcord_test.h).
 FLAGS := -O2 -DDCORD_PS4 $(if $(TEST),-DDCORD_TEST=1) $(ARCH) -MMD -Ips4/ui -Iapp/src -Iapp/host -isystem $(HB) -isystem $(WEBP)/src -isystem .deps/src
 include ps4/ui/core.mk
 OBJ := $(UI:%=$(B)/%.o) $(STB:%=$(B)/%.o) $(WEBP_SRC:%=$(B)/%.o) $(B)/$(HB)/harfbuzz.cc.o
@@ -110,12 +110,13 @@ $(B)/ingame.elf: $(DAVE_LIBS) $(X264)/lib/libx264.a $(INGAME_OBJ)
 	$(if $(PS4),@python3 ps4/ui/scrub.py $@)
 # The game plugin, embedded in the program (install_plugin).
 ifdef PS4
-$(B)/core/ps4/prx/ingame.c.o: build/prx/voice_inject.prx
+PRX := build/prx$(if $(TEST),-test)/voice_inject.prx
+$(B)/core/ps4/prx/ingame.c.o: $(PRX)
 # Its version is the time it was compiled: whatever changes in the program, it is another version.
 $(B)/core/ps4/prx/ingame.c.o: $(filter-out %/ingame.c.o,$(INGAME_OBJ))
 endif
-build/prx/voice_inject.prx: ps4/prx/voice_inject.c ps4/prx/hook.h ps4/prx/keys.h ps4/prx/line.h ps4/prx/share_file.h ps4/prx/shot.h ps4/prx/crtprx.c
-	$(MAKE) -f ps4/prx/Makefile PS4= TITLE= $@
+$(PRX): ps4/prx/voice_inject.c ps4/prx/hook.h ps4/prx/keys.h ps4/prx/line.h ps4/prx/share_file.h ps4/prx/shot.h ps4/prx/crtprx.c
+	$(MAKE) -f ps4/prx/Makefile PS4= TITLE= TEST=$(TEST) $@
 $(B)/ingame_test: ps4/tests/ingame.c ps4/prx/ingame.c ps4/prx/guest.c ps4/prx/heap.c $(B)/ps4/prx/mic_up.cpp.o ps4/log_ps4.c
 	@mkdir -p $(@D)
 	@echo "LD $@"; $(HOST_CC) -DDCORD_PS4 -g -Wall -Wextra -fsanitize=address -Ips4/shim -Isrc -Ips4/ui -I$(MBED)/include -I$(CJSON) -o $@ $< $(CJSON)/cJSON.c ps4/log_ps4.c ps4/prx/guest.c ps4/prx/system_look.c ps4/prx/heap.c $(B)/ps4/prx/mic_up.cpp.o -lc++

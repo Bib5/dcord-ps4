@@ -4,7 +4,8 @@
 #pragma once
 #include <stdint.h>
 
-#define KEYS_FILE "ps4-discord-keys.bin"
+#include "../ui/dcord_test.h"
+#define KEYS_FILE "ps4-discord" DCORD_SPACE "-keys.bin"
 
 typedef struct {
     uint32_t combo[2]; // the buttons held together: 0 mute, 1 deafen; 0 = off

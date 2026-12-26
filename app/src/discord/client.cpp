@@ -4160,7 +4160,7 @@ void ensure_core()
     g_core_startup.start([] {
         ensure_core_started(
             [] {
-                const Reply reply = http(9041, "GET", "/api/state", {}, kReplyMax, 200);
+                const Reply reply = http(Client::kPort, "GET", "/api/state", {}, kReplyMax, 200);
                 return core_reply(reply, json::parse(reply.body, nullptr, false));
             },
             [](std::int64_t budget_ms) { start_core(budget_ms); }, [] { return steady_ms(); },

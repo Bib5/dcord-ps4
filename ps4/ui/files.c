@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "dcord_test.h"
 #include "files.h"
 
 #include <dirent.h>
@@ -26,7 +27,7 @@
 
 #define GALLERY "/user/av_contents/"
 #define SHARED "/NPXS20001/" // the console's app that saves the captures
-#define VOICE_NOTE "/data/ps4-discord-ui/voice-message" // recorded by the app; deleted after it is sent
+#define VOICE_NOTE "/data/ps4-discord" DCORD_SPACE "-ui/voice-message" // recorded by the app; deleted after it is sent
 #define FONTS "/preinst/common/font/" // the console's own, which a game cannot read
 #define ITEMS_MAX 3000
 #ifndef WATCH_US // the test does not wait

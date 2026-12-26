@@ -23,7 +23,7 @@ CORE_SRC := $(addprefix src/,stream.c voice.c voice_audio.c voice_proto.c chat.c
 	$(addprefix $(ZLIB)/,adler32.c compress.c crc32.c deflate.c inffast.c inflate.c inftrees.c trees.c uncompr.c zutil.c)
 CORE_CONFIG := $(if $(TITLE)$(PS4),platform/mbedtls_config_ps5.h,platform/mbedtls_config_core.h)
 CORE_INC := -I$(DAVE)/include -Itools/ds5-usb-bridge $(OPUS_FLAGS) -Ips4/shim -Ips4/ui -Isrc -I$(MBED)/include -I$(CJSON) -I$(QRGEN) -I$(ZLIB)
-CORE_FLAGS := -std=gnu11 -O2 -MMD -DDCORD_PS4 $(ARCH) $(if $(TITLE),-DPS4_APP,$(if $(PS4),,-include ps4/mac_compat.h)) $(CORE_INC) \
+CORE_FLAGS := -std=gnu11 -O2 -MMD -DDCORD_PS4 $(if $(TEST),-DDCORD_TEST=1) $(ARCH) $(if $(TITLE),-DPS4_APP,$(if $(PS4),,-include ps4/mac_compat.h)) $(CORE_INC) \
 	'-DMBEDTLS_USER_CONFIG_FILE="$(CORE_CONFIG)"'
 CORE_OBJ := $(CORE_SRC:%=$(B)/core/%.o)
 ifdef PS4

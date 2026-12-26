@@ -2,7 +2,7 @@
 # create-gp4 always writes the same folders under assets; we replace them with ours (fonts, art).
 # Signed as a game (paid ...11). As a system process (...35, like the Piglet sample), the console no
 # longer loads libSceVideoOut by itself and the app crashes at its first call.
-# TEST=1: the second app, which installs beside the first one (another title) and shares its account.
+# TEST=1: the second app, which installs beside the first one (another title); see dcord_test.h.
 TITLE_ID := DCPS0000$(if $(TEST),2,1)
 TITLE_NAME := Dcord PS4$(if $(TEST), (test))
 CONTENT_ID := IV0000-$(TITLE_ID)_00-DCORDPS4PORT0000
@@ -11,6 +11,8 @@ VERSION := 01.01
 PKG := build/pkg-$(shell date +%m%d-%H%M%S)
 TOOL := $(OO)/bin/macos
 APP_OBJ := $(DAVE_LIBS) $(OBJ) $(CORE_OBJ) $(B)/core/ps4/ui/core_link.c.o $(B)/core/ps4/ui/realloc.c.o $(addprefix $(B)/,ps4/ui/main.cpp.o ps4/ui/once.cpp.o ps4/ui/bench.cpp.o ps4/ui/remote_art.cpp.o ps4/ui/video.cpp.o ps4/ui/video_dec.cpp.o ps4/ui/stream_view.cpp.o ps4/ui/clip.cpp.o ps4/ui/mp4.cpp.o $(FAAD_SRC:%=%.o) ps4/ui/system.cpp.o ps4/ui/mic.cpp.o ps4/ui/ogg_opus.cpp.o ps4/ui/voice_note.cpp.o app/src/platform/ps5/pad.cpp.o app/src/platform/ps5/voice_audio.cpp.o app/src/platform/ps5/audio_out.cpp.o)
+# The background program: the second app has one of its own.
+PROGRAM := build/ui-ps4$(if $(TEST),-test)/ingame.elf
 SFO := $(TOOL)/PkgTool.Core sfo_setentry $(PKG)/sce_sys/param.sfo
 
 .PHONY: elf pkg inside assets
@@ -59,9 +61,9 @@ assets:
 	cp app/assets/fonts/nunito-*.huifont app/assets/fonts/dejavu-sans-mono.huifont app/assets/fonts/*.ttf $(ASSETS)/fonts/
 	$(MAKE) -f ps4/ui/Makefile TITLE= PS4= TEST= build/ui-mac/emoji.pack
 	cp build/ui-mac/emoji.pack $(ASSETS)/art/
-	$(MAKE) -f ps4/ui/Makefile TITLE= PS4=1 TEST= build/ui-ps4/ingame.elf
-	python3 -c "import sys, zlib; open(sys.argv[2], 'wb').write(zlib.compress(open(sys.argv[1], 'rb').read(), 9))" build/ui-ps4/ingame.elf $(ASSETS)/ingame.z
-	strings - build/ui-ps4/ingame.elf | sed -n 's/^DCORD-BUILD //p' | tr -d '\n' > $(ASSETS)/ingame.txt && test -s $(ASSETS)/ingame.txt
+	$(MAKE) -f ps4/ui/Makefile TITLE= PS4=1 TEST=$(TEST) $(PROGRAM)
+	python3 -c "import sys, zlib; open(sys.argv[2], 'wb').write(zlib.compress(open(sys.argv[1], 'rb').read(), 9))" $(PROGRAM) $(ASSETS)/ingame.z
+	strings - $(PROGRAM) | sed -n 's/^DCORD-BUILD //p' | tr -d '\n' > $(ASSETS)/ingame.txt && test -s $(ASSETS)/ingame.txt
 	cp -R app/assets/audio/sfx/glass app/assets/audio/sfx/paper $(ASSETS)/audio/sfx/
 
 # For another app (ps4/ui/inside.hpp): build/inside/dcord.o and build/inside/assets. Only the names in

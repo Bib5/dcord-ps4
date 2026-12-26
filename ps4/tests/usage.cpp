@@ -103,6 +103,7 @@ int ps4::mic_input(int, void *to)
 int ps4::mic_close(int) { return 0; }
 int ps4::bench(const std::string &, const std::string &, const char *) { return 0; }
 
+#if !__has_feature(address_sanitizer) && !__has_feature(thread_sanitizer) // they watch the memory themselves
 // Memory as on the console: its malloc (musl) takes blocks of more than 224 KB, which are the pictures, straight from
 // the system and gives them back at once, where macOS keeps them.
 namespace
@@ -139,6 +140,7 @@ void operator delete(void *p) noexcept
     std::free(p);
 }
 void operator delete(void *p, std::size_t) noexcept { operator delete(p); }
+#endif
 
 // THREADS=1: each thread has the name of the function that it runs.
 extern "C" int pthread_create(pthread_t *id, const pthread_attr_t *attr, void *(*work)(void *), void *arg)
@@ -670,7 +672,11 @@ int main(int argc, char **argv)
     if (bind(server, reinterpret_cast<sockaddr *>(&a), sizeof a) != 0 || listen(server, 8) != 0)
         return 1;
 
+    // IN_APP=1: nobody answers at the PayLoader, so the app runs the core itself, as on a console where it is off.
+    const bool in_app = std::getenv("IN_APP") != nullptr;
     const pid_t program = fork();
+    if (program == 0 && in_app)
+        for (;;) pause();
     if (program == 0)
     {
         std::freopen(at("program.txt").c_str(), "w", stdout);
@@ -683,7 +689,7 @@ int main(int argc, char **argv)
     {
         std::freopen(at("app.txt").c_str(), "w", stdout);
         dup2(1, 2);
-        while (core_link_ready(at("ps4-discord/core.key").c_str()) == 0)
+        while (!in_app && core_link_ready(at("ps4-discord/core.key").c_str()) == 0)
             usleep(20000);
         _exit(app_main());
     }

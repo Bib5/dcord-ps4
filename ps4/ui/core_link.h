@@ -6,7 +6,8 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define CORE_PORT 9041
+#include "dcord_test.h"
+#define CORE_PORT DCORD_PORT(9041)
 
 // 1 if a core answers on CORE_PORT to the key in the file (which it loads).
 // Called with 1 before the key is opened and with 0 after it: whoever runs as another user than apps do.

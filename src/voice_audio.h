@@ -12,9 +12,15 @@
 #include "voice_audio_format.h"
 #define VAU_FRAME 960 // samples per channel in one 20 ms frame
 #define VAU_RTP_PT 0x78 // Opus payload type in RTP
+#ifdef DCORD_TEST // the PS4 port's second app (ps4/ui/dcord_test.h)
+#define VAU_PORT 9142
+#define VAU_USB_PORT 9145
+#define VOICE_RELAY_PORT 9146
+#else
 #define VAU_PORT 9042
 #define VAU_USB_PORT 9045 // Authenticated USB PCM role; replies "OK" after accepting its key.
 #define VOICE_RELAY_PORT 9046 // Authenticated, framed SceShellUI audio transport.
+#endif
 #define VAU_ID 32 // user id buffer, snowflake plus NUL
 #define VAU_FIFO 6 // decoded frames kept per speaker (~120 ms)
 #define VAU_MAX_PKT 1500

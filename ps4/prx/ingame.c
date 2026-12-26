@@ -68,11 +68,11 @@ int sceUserServiceInitialize(void *);
 int sceUserServiceGetForegroundUser(int *);
 #endif
 
-#define API_PORT 9041
+#define API_PORT DCORD_PORT(9041)
 #ifndef RELAY_PORT // the test has another engine
 #define RELAY_PORT VOICE_RELAY_PORT
 #endif
-#define PLUGIN "/data/voice_inject.prx"
+#define PLUGIN "/data/voice_inject" DCORD_SPACE ".prx"
 
 // As in voice_inject.c: a uint32 write position, then 64 grains.
 #define RING 64
@@ -488,6 +488,14 @@ static void run(const char *mic_path)
                     game.console.game ? game.console.title : web_app_silent_ms() < APP_IDLE_MS ? "in the app" : "nothing on screen", voice_wanted() ? "yes" : "no");
             }
             keys_config();
+#ifdef DCORD_TEST // two programs on one account: this one does not stay on without its app
+            static int64_t born;
+            if (!born) born = t;
+            if (!voice_wanted() && t - born > 180000 && web_app_silent_ms() > 180000) {
+                LOG("game: the test app is gone, leaving");
+                app_core_leave(-1);
+            }
+#endif
         }
         if (relay_fd < 0) {
             usleep(voice_wanted() ? 50000 : 250000); // without a call nothing here is urgent
@@ -537,7 +545,7 @@ static void run(const char *mic_path)
 #ifdef __ORBIS__
 // The plugin comes inside this program: always the same version, and nothing to copy by hand.
 __asm__(".section .rodata.plugin,\"a\"\n.global plugin_start, plugin_end\n"
-        "plugin_start: .incbin \"build/prx/voice_inject.prx\"\nplugin_end:\n.previous\n");
+        "plugin_start: .incbin \"build/prx" DCORD_SPACE "/voice_inject.prx\"\nplugin_end:\n.previous\n");
 extern const char plugin_start[], plugin_end[];
 static void install_plugin(void)
 {
@@ -593,16 +601,16 @@ int main(int argc, char **argv)
 {
     const char *root = argc > 1 ? argv[1] : "/data"; // another folder only in the tests on the Mac
     char log_path[256], before[256], play[256], mic[256], prefs[256], key[280];
-    snprintf(log_path, sizeof log_path, "%s/ps4-discord-background.txt", root);
-    snprintf(before, sizeof before, "%s/ps4-discord-background-before.txt", root);
-    snprintf(play, sizeof play, "%s/ps4-discord-voice.pcm", root);
-    snprintf(mic, sizeof mic, "%s/ps4-discord-mic.pcm", root);
-    snprintf(prefs, sizeof prefs, "%s/ps4-discord-ui", root);
-    snprintf(careful_path, sizeof careful_path, "%s/ps4-discord-crashed.txt", root);
+    snprintf(log_path, sizeof log_path, "%s/ps4-discord" DCORD_SPACE "-background.txt", root);
+    snprintf(before, sizeof before, "%s/ps4-discord" DCORD_SPACE "-background-before.txt", root);
+    snprintf(play, sizeof play, "%s/ps4-discord" DCORD_SPACE "-voice.pcm", root);
+    snprintf(mic, sizeof mic, "%s/ps4-discord" DCORD_SPACE "-mic.pcm", root);
+    snprintf(prefs, sizeof prefs, "%s/ps4-discord" DCORD_SPACE "-ui", root);
+    snprintf(careful_path, sizeof careful_path, "%s/ps4-discord" DCORD_SPACE "-crashed.txt", root);
     snprintf(reports_path, sizeof reports_path, "%s/sce_coredumps", root);
     snprintf(titles_path, sizeof titles_path, "%s", argc > 1 ? root : "/system_data/priv/appmeta");
     snprintf(session_dir, sizeof session_dir, "%s/ps4-discord", root);
-    snprintf(key, sizeof key, "%s/core.key", session_dir);
+    snprintf(key, sizeof key, "%s/core" DCORD_SPACE ".key", session_dir);
     // The port is also the lock: while another copy holds it we do not start (no threads before this).
     const int api = app_core_listen(API_PORT);
     if (api < 0) return 0;

@@ -32,7 +32,11 @@ extern std::atomic<int (*)()> g_voice_dial;
 class VoiceAudio
 {
   public:
+#ifdef DCORD_TEST // the PS4 port's second app
+    static constexpr std::uint16_t kCorePort = 9142;
+#else
     static constexpr std::uint16_t kCorePort = 9042;
+#endif
     static constexpr int kGrainFrames = 256; // as the probe: 48 kHz, S16 mono, grain 256
     static constexpr std::size_t kBellFrames = 768; // one read of the console's microphone (256 at 16 kHz)
 

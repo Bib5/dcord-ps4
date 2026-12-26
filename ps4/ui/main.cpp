@@ -172,7 +172,7 @@ static void own_core()
     int user = 0;
     sceUserServiceInitialize(nullptr);
     sceUserServiceGetInitialUser(&user);
-    if (app_core_start(DATA_ROOT "/ps4-discord", DATA_ROOT "/ps4-discord-ui", user, nullptr) != 0)
+    if (app_core_start(DATA_ROOT "/ps4-discord", DATA_ROOT "/ps4-discord" DCORD_SPACE "-ui", user, nullptr) != 0)
         return hui::sys::log("core: did not start");
     hui::ps5::g_voice_dial = app_core_dial_audio;
     discord::g_core_dial = app_core_dial;
@@ -235,12 +235,12 @@ int main()
     app_core_files(as_owner);
 #endif
     sys::log("START app%s, loaded in %lld ms", DCORD_TAG, static_cast<long long>(loaded_us / 1000));
-    const std::string &assets = g_assets, data_root = DATA_ROOT "/ps4-discord-ui";
+    const std::string &assets = g_assets, data_root = DATA_ROOT "/ps4-discord" DCORD_SPACE "-ui";
     static std::string program_file; // the thread that sends it reads the name later
     program_file = assets + "/ingame.z";
 #ifndef DCORD_INSIDE
     // Asked from the computer, only once. Not access(): in the app it says that the file does not exist.
-    if (unlink(DATA_ROOT "/ps4-discord-ui/bench") == 0)
+    if (unlink(DATA_ROOT "/ps4-discord" DCORD_SPACE "-ui/bench") == 0)
         sys::log("measurement: %d", ps4::bench(assets, data_root + "/bench-data", DATA_ROOT "/ps4-discord-bench.txt"));
 #endif
     // First the account: as it was the last time, and from the background program if that runs already.
@@ -257,7 +257,7 @@ int main()
                                         const AsOwner owner;
                                         std::string kept;
                                         std::size_t n = 0;
-                                        void *home = save::read_file(DATA_ROOT "/ps4-discord/home", &kept, 4u << 20) ? sealed_open("home", kept.data(), kept.size(), &n) : nullptr;
+                                        void *home = save::read_file(DATA_ROOT "/ps4-discord/home" DCORD_SPACE, &kept, 4u << 20) ? sealed_open("home", kept.data(), kept.size(), &n) : nullptr;
                                         std::string out(static_cast<const char *>(home), home != nullptr ? n : 0);
                                         std::free(home);
                                         return out;
@@ -266,15 +266,15 @@ int main()
                                     {
                                         const AsOwner owner;
                                         if (home.empty())
-                                            return void(unlink(DATA_ROOT "/ps4-discord/home"));
+                                            return void(unlink(DATA_ROOT "/ps4-discord/home" DCORD_SPACE));
                                         std::size_t n = 0;
                                         void *sealed = sealed_make("home", home.data(), home.size(), &n);
-                                        const std::string failed = sealed == nullptr ? "not sealed" : save::write_atomic(DATA_ROOT "/ps4-discord/home", {static_cast<const char *>(sealed), n});
+                                        const std::string failed = sealed == nullptr ? "not sealed" : save::write_atomic(DATA_ROOT "/ps4-discord/home" DCORD_SPACE, {static_cast<const char *>(sealed), n});
                                         if (!failed.empty())
                                             sys::log("the last Home was not kept: %s", failed.c_str());
                                         std::free(sealed);
                                     }});
-                     linked = core_link_ready(DATA_ROOT "/ps4-discord/core.key") != 0;
+                     linked = core_link_ready(DATA_ROOT "/ps4-discord/core" DCORD_SPACE ".key") != 0;
                      if (linked && !program.empty() && core_link_replace(program.c_str()) != 0)
                          linked = false, sys::log("core link: the background program is from another version; it leaves");
                      client.start();
@@ -324,7 +324,7 @@ int main()
     if (linked)
         sys::log("core link: the background program is already running");
     else // only now: two reading at once make the disc several times slower
-        core_link_start(DATA_ROOT "/ps4-discord/core.key", program_file.c_str(), own_core);
+        core_link_start(DATA_ROOT "/ps4-discord/core" DCORD_SPACE ".key", program_file.c_str(), own_core);
     ps4::RemoteArt remote(client, renderer.batch());
     remote.attach(art);
     const std::function<void(const discord::Request &)> submit = [&client](const discord::Request &r) { client.submit(r); };

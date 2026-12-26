@@ -9,11 +9,11 @@ FSELF   := $(OO)/bin/macos/create-fself-macos
 CFLAGS  := --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -c \
            --no-default-config \
            -isysroot $(OO) -isystem $(OO)/include \
-           -Ips4/prx -std=gnu11 -O2 -msse4.1 -Wall
+           $(if $(TEST),-DDCORD_TEST=1) -Ips4/prx -std=gnu11 -O2 -msse4.1 -Wall
 LDFLAGS := -m elf_x86_64 -pie --script $(OO)/link.x -e _init --eh-frame-hdr \
            -L$(OO)/lib -lSceLibcInternal -lkernel -lSceAudioOut -lScePad
 
-BDIR    := build/prx
+BDIR    := build/prx$(if $(TEST),-test)
 OBJS    := $(BDIR)/crtprx.o $(BDIR)/voice_inject.o
 
 .PHONY: all tests clean

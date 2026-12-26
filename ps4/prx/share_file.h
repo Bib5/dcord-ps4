@@ -6,7 +6,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define SHARE_FILE "ps4-discord-share.bin"
+#include "../ui/dcord_test.h"
+#define SHARE_FILE "ps4-discord" DCORD_SPACE "-share.bin"
 enum { SHARE_WIDTH = 960, SHARE_HEIGHT = 540, SHARE_BYTES = SHARE_WIDTH * SHARE_HEIGHT * 3 / 2, SHARE_SLOTS = 3, SHARE_HEAD = 4096 };
 enum share_state { SHARE_NOTHING, SHARE_SENDING, SHARE_NO_PORT, SHARE_NO_PICTURE, SHARE_NO_GRAPHICS, SHARE_NO_MEMORY, SHARE_NO_COPY, SHARE_ODD };
 

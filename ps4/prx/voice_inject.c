@@ -33,8 +33,8 @@
 #include "share_file.h"
 #include "shot.h"
 
-#define LOG_PATH    "/data/ps4-discord-inject-prx.txt"
-#define VOICE_PATH  "/data/ps4-discord-voice.pcm"
+#define LOG_PATH    "/data/ps4-discord" DCORD_SPACE "-inject-prx.txt"
+#define VOICE_PATH  "/data/ps4-discord" DCORD_SPACE "-voice.pcm"
 #define GRAIN       256
 #define CHANNELS    2
 #define RATE        48000
@@ -42,8 +42,8 @@
 #define RING_FRAMES 64
 #define HELD 4 // grains read from the file at once
 #define HEADER_SIZE 4
-#define MIC_PATH    "/data/ps4-discord-mic.pcm"
-#define MIC_LOG     "/data/ps4-discord-mic.txt"
+#define MIC_PATH    "/data/ps4-discord" DCORD_SPACE "-mic.pcm"
+#define MIC_LOG     "/data/ps4-discord" DCORD_SPACE "-mic.txt"
 #define MIC_GRAIN   256
 #define MIC_RATE    16000 // the only rate the PS4 gives a game
 #define MIC_BYTES   (MIC_GRAIN * sizeof(int16_t))
@@ -227,7 +227,7 @@ static void keys_poll(void) {
 // into memory of ours; the processor halves it and writes it to a file (share_file.h).
 enum { SHOT_BYTES = 1920 * 1088 * 4, SHOT_WORK = 0x4000 }; // SHOT_WORK: the commands and the answer, before the copy
 #define SHARE_PATH "/data/" SHARE_FILE
-#define SHOT_PATH "/data/ps4-discord-shot.bin" // the first one, whole, to look at if the colours or the shape are wrong
+#define SHOT_PATH "/data/ps4-discord" DCORD_SPACE "-shot.bin" // the first one, whole, to look at if the colours or the shape are wrong
 // Where libSceVideoOut of firmware 14.02 keeps the addresses of the pictures an app has registered: found by the
 // second app in its own library (25.12.2026). The plugin is loaded on that firmware only.
 enum { PLACE_SEGMENT = 1, PLACE_OFFSET = 0x128, PLACE_STEP = 16 };
