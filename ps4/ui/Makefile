@@ -260,7 +260,7 @@ $(B)/leave_test: ps4/tests/leave.c $(B)/leave/wrapped.dylib $(B)/leave/plain.dyl
 $(B)/core_link_test: ps4/tests/core_link.c ps4/ui/core_link.c ps4/ui/core_key.c
 	@mkdir -p $(@D)
 	@echo "LD $@"; $(HOST_CC) -g -Wall -Wextra -fsanitize=address -Isrc -Ips4/ui -I$(MBED)/include -I$(CJSON) -o $@ $< ps4/ui/core_key.c -lz
-TESTS := app_link $(addsuffix _test,app_main big_account changes codec core_link dave files film fonts goodbye heap http_keep ingame inside json_trim kept leave lists login look malloc markdown member_list members mic mixer ogg_opus once \
+TESTS := app_link $(addsuffix _test,app_main big_account changes codec core_link dave files film fonts goodbye heap http_keep ingame inside json_trim kept leave lists login look malloc markdown member_list members mic mixer ogg_opus once realloc \
 	recall resident resume roots rtp_in small start stream_view video_dec voice_note watch clip) scroll
 .PHONY: tests
 tests: $(TESTS:%=$(B)/%) $(B)/bench build/usage/talk.ogg $(B)/clips/ready $(B)/movie.h264 $(B)/streams/sps.txt
@@ -288,6 +288,17 @@ $(B)/malloc_test: ps4/tests/malloc.c $(HOME)/.local/openorbis/lib/libc.a
 	@mkdir -p $(B)/malloc; cd $(B)/malloc && $(LLVM)/llvm-ar x $(word 2,$^) malloc.lo expand_heap.lo __wait.lo libc.lo
 	@sed '/features.h/d' $(HOME)/.local/openorbis/include/elf.h > $(B)/malloc/elf.h
 	@echo "LD $@"; $(HOST_CC) -arch x86_64 -O1 -g -Wall -Wextra -I$(B)/malloc -o $@ $<
+# The app's allocator as it is in OpenOrbis, made to run on the Mac through Rosetta (ps4/tests/realloc.c).
+ORBIS := $(HOME)/.local/openorbis/lib
+$(B)/realloc/malloc.elf: ps4/ui/Makefile
+	@mkdir -p $(@D)
+	@cd $(@D) && $(LLVM)/llvm-ar x $(ORBIS)/libc.a malloc.lo expand_heap.lo malloc_usable_size.lo libc.lo __wait.lo memcpy.lo memset.lo
+	@printf 'void *outside[8] = {(void *)1};\n#define GO(name, n) __asm__(".globl " name "\\n" name ": jmp *outside+" #n "*8(%%rip)\\n")\nGO("___errno_location", 0); GO("__mmap", 1); GO("__munmap", 2); GO("__madvise", 3); GO("__mremap", 4);\n' > $(@D)/outside.c
+	@$(LLVM)/clang --no-default-config -target x86_64-unknown-linux-gnu -fPIC -O1 -c $(@D)/outside.c -o $(@D)/outside.o
+	@echo "LD $@"; cd $(@D) && $(LLVM)/ld.lld -m elf_x86_64 --no-dependent-libraries -static --image-base=0x300000000 -e malloc -o malloc.elf *.lo outside.o
+$(B)/realloc_test: ps4/tests/realloc.c ps4/ui/realloc.c $(B)/realloc/malloc.elf
+	@echo "LD $@"; cc -arch x86_64 -O1 -Wall -Wextra -Dmalloc_usable_size=console_size -Dmalloc=console_malloc -Dfree=console_free -c ps4/ui/realloc.c -o $@.o && \
+		cc -arch x86_64 -O1 -Wall -Wextra -Wl,-pagezero_size,0x1000 -o $@ ps4/tests/realloc.c $@.o 2>&1 | grep -v pagezero || true
 $(B)/once_test: ps4/tests/once.cpp ps4/ui/once.cpp
 	@mkdir -p $(@D)
 	@echo "LD $@"; $(HOST_CXX) -std=c++20 -g -O1 -Wall -Wextra -o $@ $^

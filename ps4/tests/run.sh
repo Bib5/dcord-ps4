@@ -44,6 +44,7 @@ run() { # name command...
     run ingame "$B/ingame_test"
     run goodbye "$B/goodbye_test"
     run stream make -f ps4/ui/Makefile stream-test
+    run realloc "$B/realloc_test" "$B/realloc/malloc.elf"
 } &
 for t in dave members changes resume http_keep core_link recall login files fonts small rtp_in mic once json_trim big_account roots lists; do
     run "$t" "$B/${t}_test"
