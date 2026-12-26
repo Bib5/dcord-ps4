@@ -32,6 +32,7 @@
 #include "voice.h"
 #include "voice_audio.h"
 #include "web.h"
+#include "wifi_setup.h"
 
 #define SESSION_NAME "token"
 #define STACK (1024 * 1024) // TLS and the large JSON of READY
@@ -162,21 +163,28 @@ static int load_session(char *token, size_t cap)
 
 static int login(char *token, size_t cap)
 {
+    wifi_setup_start(); // optional: the QR sign-in still works if the local page cannot listen
     for (int wait = 2; !closing && !asleep; wait = wait < 30 ? wait * 2 : 30) {
         const unsigned codes = remote_auth_restarts();
-        int in = remote_auth_login(token, cap) == 0 || login_take(token, cap);
+        int in = remote_auth_login(token, cap) == 0 || login_take(token, cap) ||
+                 wifi_setup_take_login(token, cap, NULL, 0);
         char *state = in ? NULL : status_json(1, NULL);
         const int captcha = state && strstr(state, "captcha");
         free(state);
         if (!in) status_state("login");
         if (captcha) LOG("login: Discord asks for a captcha");
         // After a captcha, another QR code only when the user asks; otherwise it would make things worse.
+        // Meanwhile a token can arrive from the local Wi-Fi page or the password form.
         for (int i = 0; !in && !closing && !asleep && (captcha ? remote_auth_restarts() == codes : i < wait); i++) {
-            if (captcha && load_session(token, cap) == 0) return 0; // the session another start has saved
+            if (captcha && load_session(token, cap) == 0) {
+                wifi_setup_stop();
+                return 0; // the session another start has saved
+            }
             sleep(1);
-            in = login_take(token, cap);
+            in = login_take(token, cap) || wifi_setup_take_login(token, cap, NULL, 0);
         }
         if (!in) continue;
+        wifi_setup_stop();
         as_app(1);
         const int saved = session_save(session_dir, SESSION_NAME, token) == 0;
         as_app(0);
@@ -184,6 +192,7 @@ static int login(char *token, size_t cap)
         status_note(NULL);
         return 0;
     }
+    wifi_setup_stop();
     return -1;
 }
 

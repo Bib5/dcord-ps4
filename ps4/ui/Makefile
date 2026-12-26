@@ -95,6 +95,13 @@ $(B)/resume_test: ps4/tests/resume.c src/gateway.c $(DAVE_LIBS) $(CORE_OBJ) $(B)
 $(B)/http_keep_test: ps4/tests/http_keep.c src/http.c
 	@mkdir -p $(@D)
 	@echo "LD $@"; $(HOST_CC) $(CORE_FLAGS) -MF $@.d -g -Wall -Wextra -fsanitize=address,undefined -o $@ $< -lz
+AUTH_MBED_OBJ := $(addprefix $(B)/core/.deps/src/mbedtls-3.6.4/library/,$(addsuffix .c.o,sha256 base64 platform_util))
+$(B)/auth_web_test: ps4/tests/auth_web.c src/auth_web.c $(AUTH_MBED_OBJ)
+	@mkdir -p $(@D)
+	@echo "LD $@"; $(HOST_CC) $(CORE_FLAGS) -g -Wall -Wextra -fsanitize=address,undefined -o $@ ps4/tests/auth_web.c src/auth_web.c $(AUTH_MBED_OBJ) -lpthread
+$(B)/wifi_setup_test: ps4/tests/wifi_setup.c ps4/ui/wifi_setup.c ps4/ui/wifi_setup.h
+	@mkdir -p $(@D)
+	@echo "LD $@"; $(HOST_CC) -g -O1 -Wall -Wextra -fsanitize=address,undefined -DDCORD_PS4 -Isrc -Ips4/ui -I$(CJSON) -o $@ ps4/tests/wifi_setup.c $(CJSON)/cJSON.c -lpthread
 $(B)/login_test: ps4/tests/login.c ps4/ui/login.c
 	@mkdir -p $(@D)
 	@echo "LD $@"; $(HOST_CC) -g -Wall -Wextra -fsanitize=address,undefined -Isrc -Ips4/ui -I$(CJSON) -o $@ $^ $(CJSON)/cJSON.c -w
@@ -244,8 +251,8 @@ $(B)/leave_test: ps4/tests/leave.c $(B)/leave/wrapped.dylib $(B)/leave/plain.dyl
 $(B)/core_link_test: ps4/tests/core_link.c ps4/ui/core_link.c ps4/ui/core_key.c
 	@mkdir -p $(@D)
 	@echo "LD $@"; $(HOST_CC) -g -Wall -Wextra -fsanitize=address -Isrc -Ips4/ui -I$(MBED)/include -I$(CJSON) -o $@ $< ps4/ui/core_key.c -lz
-TESTS := app_link $(addsuffix _test,app_main big_account changes codec core_link dave files film fonts goodbye heap http_keep ingame json_trim kept leave lists login markdown member_list members mic mixer ogg_opus \
-	recall resident resume roots rtp_in small start stream_view video_dec voice_note watch clip) scroll
+TESTS := app_link $(addsuffix _test,app_main auth_web big_account changes codec core_link dave files film fonts goodbye heap http_keep ingame json_trim kept leave lists login markdown member_list members mic mixer ogg_opus \
+	recall resident resume roots rtp_in small start stream_view video_dec voice_note watch clip wifi_setup) scroll
 .PHONY: tests
 tests: $(TESTS:%=$(B)/%) $(B)/bench build/usage/talk.ogg $(B)/clips/ready $(B)/movie.h264 $(B)/streams/sps.txt
 $(B)/fonts_test: $(B)/ps4/tests/fonts.cpp.o $(addprefix $(B)/,app/src/app/text_engine.cpp.o app/src/core/save_file.cpp.o $(HB)/harfbuzz.cc.o) \

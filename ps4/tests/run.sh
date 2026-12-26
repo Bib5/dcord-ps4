@@ -43,7 +43,7 @@ run() { # name command...
     run goodbye "$B/goodbye_test"
     run stream make -f ps4/ui/Makefile stream-test
 } &
-for t in dave members changes resume http_keep core_link recall login files fonts small rtp_in mic json_trim big_account roots lists; do
+for t in auth_web wifi_setup dave members changes resume http_keep core_link recall login files fonts small rtp_in mic json_trim big_account roots lists; do
     run "$t" "$B/${t}_test"
 done &
 {

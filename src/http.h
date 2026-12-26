@@ -13,6 +13,12 @@ typedef struct {
 http_response http_request(const char *method, const char *path, const char *json, const char *token);
 #define http_post_json(path, json, token) http_request("POST", path, json, token)
 
+// As http_request, with extra CRLF-terminated request headers (NULL for none; they replace the
+// default User-Agent/Accept/Origin/X-Discord-Locale/X-Super-Properties lines when present).
+// If response_headers is non-NULL it receives the response header block, malloc'd; free it.
+http_response http_request_extra(const char *method, const char *path, const char *json, const char *token,
+                                 const char *extra_headers, char **response_headers);
+
 // GET https://host/path with no Discord headers (CDN images). Body may be binary.
 http_response http_get(const char *host, const char *path);
 // A whole HTTP/1.0 reply (len bytes, buf[len] == 0) into status and body; takes buf (freed

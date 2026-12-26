@@ -1,5 +1,6 @@
 #include "http.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -180,10 +181,13 @@ static size_t unchunk(reply_in *in, size_t body)
 }
 
 // One request over c. *answered: any byte came back; *keep: c can take another request.
-static http_response hear(http_conn *c, int64_t deadline, int *answered, int *keep)
+// *headers_out, when given, receives a malloc'd copy of the response head (NULL on failure).
+static http_response hear(http_conn *c, int64_t deadline, int *answered, int *keep, char **headers_out)
 {
     http_response res = {.status = -1};
     *answered = *keep = 0;
+    if (headers_out)
+        *headers_out = NULL;
     reply_in in = {.c = c, .cap = 16384, .buf = malloc(16384)};
     if (!in.buf)
         return res;
@@ -231,6 +235,14 @@ static http_response hear(http_conn *c, int64_t deadline, int *answered, int *ke
     }
     *keep = !close && (chunked ? c->used_ms >= 0 : (length || status == 204 || status == 304) && in.len == stop);
     in.buf[stop] = 0;
+    if (headers_out) {
+        char *head = malloc(start + 1);
+        if (head) {
+            memcpy(head, in.buf, start);
+            head[start] = 0;
+            *headers_out = head;
+        }
+    }
     res = http_parse_reply(in.buf, stop);
     if (res.status < 0)
         LOG("http: bad response from %s", c->host);
@@ -238,18 +250,23 @@ static http_response hear(http_conn *c, int64_t deadline, int *answered, int *ke
 }
 
 static http_response talk(http_conn *c, const char *head, size_t head_len, const char *body, int64_t deadline,
-                          int *answered, int *keep)
+                          int *answered, int *keep, char **headers_out)
 {
     *answered = *keep = 0;
+    if (headers_out)
+        *headers_out = NULL;
     if (tls_write_all(&c->tls, head, head_len) != 0 || (body && tls_write_all(&c->tls, body, strlen(body)) != 0))
         return (http_response){.status = -1};
-    return hear(c, deadline, answered, keep);
+    return hear(c, deadline, answered, keep, headers_out);
 }
 
 // Sends head (and body) to host, over an open connection when there is one.
-static http_response exchange(const char *host, const char *head, size_t head_len, const char *body)
+static http_response exchange(const char *host, const char *head, size_t head_len, const char *body,
+                              char **headers_out)
 {
     http_response res = {.status = -1};
+    if (headers_out)
+        *headers_out = NULL;
     const int64_t deadline = tls_now_ms() + http_exchange_timeout_ms;
     // Only a read is safe to repeat: anything else may have been carried out.
     const int repeatable = strncmp(head, "GET ", 4) == 0;
@@ -269,7 +286,7 @@ static http_response exchange(const char *host, const char *head, size_t head_le
             }
         }
         int answered, keep;
-        res = talk(c, head, head_len, body, deadline, &answered, &keep);
+        res = talk(c, head, head_len, body, deadline, &answered, &keep, headers_out);
         if (keep)
             conn_keep(c);
         else
@@ -296,27 +313,84 @@ http_response http_parse_reply(char *buf, size_t len)
     return res;
 }
 
-http_response http_request(const char *method, const char *path, const char *json, const char *token)
+// Non-zero when extra's CRLF-terminated lines already supply this header name.
+static int extra_has(const char *extra, const char *name)
 {
-    char *props = props_header();
+    const size_t n = strlen(name);
+    for (const char *p = extra ? extra : ""; *p;) {
+        const char *eol = strstr(p, "\r\n");
+        const size_t len = eol ? (size_t)(eol - p) : strlen(p);
+        if (len > n && strncasecmp(p, name, n) == 0 && p[n] == ':')
+            return 1;
+        if (!eol)
+            break;
+        p = eol + 2;
+    }
+    return 0;
+}
+
+static int append_fmt(char *buf, size_t cap, size_t *used, const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(buf + *used, cap - *used, fmt, ap);
+    va_end(ap);
+    if (n < 0 || (size_t)n >= cap - *used)
+        return -1;
+    *used += (size_t)n;
+    return 0;
+}
+
+http_response http_request_extra(const char *method, const char *path, const char *json, const char *token,
+                                 const char *extra_headers, char **response_headers)
+{
+    if (response_headers)
+        *response_headers = NULL;
+    char *props = extra_has(extra_headers, "X-Super-Properties") ? NULL : props_header();
     char auth[300] = "";
     if (token)
         snprintf(auth, sizeof auth, "Authorization: %s\r\n", token);
-    char head[2048], body_headers[96] = "";
-    if (json)
-        snprintf(body_headers, sizeof body_headers,
-                 "Content-Type: application/json\r\nContent-Length: %zu\r\n", strlen(json));
-    else if (strcmp(method, "GET") != 0) // PUT/DELETE without a body still need a length
-        snprintf(body_headers, sizeof body_headers, "Content-Length: 0\r\n");
-    int n = snprintf(head, sizeof head,
-                     "%s %s%s HTTP/1.1\r\nHost: %s\r\nUser-Agent: %s\r\n%s"
-                     "Origin: https://discord.com\r\nX-Discord-Locale: en-US\r\n"
-                     "X-Super-Properties: %s\r\n%s\r\n",
-                     method, API_BASE, path, API_HOST, USER_AGENT, body_headers, props ? props : "", auth);
+    char head[8192], body_headers[160] = "";
+    size_t used = 0, body_used = 0;
+    if (append_fmt(head, sizeof head, &used, "%s %s%s HTTP/1.1\r\nHost: %s\r\n", method, API_BASE, path, API_HOST) != 0)
+        goto too_large;
+    if (!extra_has(extra_headers, "User-Agent") &&
+        append_fmt(head, sizeof head, &used, "User-Agent: %s\r\n", USER_AGENT) != 0)
+        goto too_large;
+    if (!extra_has(extra_headers, "Accept") && append_fmt(head, sizeof head, &used, "Accept: */*\r\n") != 0)
+        goto too_large;
+    if (json && !extra_has(extra_headers, "Content-Type") &&
+        append_fmt(body_headers, sizeof body_headers, &body_used, "Content-Type: application/json\r\n") != 0)
+        goto too_large;
+    if ((json || strcmp(method, "GET") != 0) && !extra_has(extra_headers, "Content-Length") &&
+        append_fmt(body_headers, sizeof body_headers, &body_used, "Content-Length: %zu\r\n",
+                   json ? strlen(json) : (size_t)0) != 0)
+        goto too_large;
+    if (body_used && append_fmt(head, sizeof head, &used, "%s", body_headers) != 0)
+        goto too_large;
+    if (!extra_has(extra_headers, "Origin") &&
+        append_fmt(head, sizeof head, &used, "Origin: https://discord.com\r\n") != 0)
+        goto too_large;
+    if (!extra_has(extra_headers, "X-Discord-Locale") &&
+        append_fmt(head, sizeof head, &used, "X-Discord-Locale: en-US\r\n") != 0)
+        goto too_large;
+    if (!extra_has(extra_headers, "X-Super-Properties") && props &&
+        append_fmt(head, sizeof head, &used, "X-Super-Properties: %s\r\n", props) != 0)
+        goto too_large;
+    if (extra_headers && append_fmt(head, sizeof head, &used, "%s", extra_headers) != 0)
+        goto too_large;
+    if (append_fmt(head, sizeof head, &used, "%s\r\n", auth) != 0)
+        goto too_large;
     free(props);
-    if (n <= 0 || (size_t)n >= sizeof head)
-        return (http_response){.status = -1};
-    return exchange(API_HOST, head, (size_t)n, json);
+    return exchange(API_HOST, head, used, json, response_headers);
+too_large:
+    free(props);
+    return (http_response){.status = -1};
+}
+
+http_response http_request(const char *method, const char *path, const char *json, const char *token)
+{
+    return http_request_extra(method, path, json, token, NULL, NULL);
 }
 
 http_response http_get(const char *host, const char *path)
@@ -326,7 +400,7 @@ http_response http_get(const char *host, const char *path)
                      USER_AGENT);
     if (n <= 0 || (size_t)n >= sizeof head)
         return (http_response){.status = -1};
-    return exchange(host, head, (size_t)n, NULL);
+    return exchange(host, head, (size_t)n, NULL, NULL);
 }
 
 int http_split_url(const char *url, char host[256], char path[3072])
@@ -506,7 +580,7 @@ int http_put_file(const char *url, const char *type, int fd, long long size, int
         }
         if (ok) {
             int answered, keep;
-            http_response res = hear(c, tls_now_ms() + WAIT_MS, &answered, &keep);
+            http_response res = hear(c, tls_now_ms() + WAIT_MS, &answered, &keep, NULL);
             status = res.status;
             free(res.body);
         }

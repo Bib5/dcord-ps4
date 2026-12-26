@@ -196,6 +196,51 @@ int main(void)
     assert(r.status == 200 && connects == 2);
     free(r.body);
 
+    // The remote-auth exchange: response headers come out, and extra headers replace defaults.
+    reset();
+    wrote_len = 0, wrote[0] = 0;
+    static const bytes with_cookie = TEXT("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n"
+                                           "Set-Cookie: __dcfduid=abc; Path=/\r\n\r\n{}");
+    replies[0][0] = with_cookie;
+    char *heads = NULL;
+    r = http_request_extra("GET", "/experiments", NULL, NULL,
+                           "Accept: */*\r\nX-Super-Properties: SUPER\r\nX-Test: 1\r\n", &heads);
+    assert(r.status == 200 && r.body_len == 2 && memcmp(r.body, "{}", 2) == 0);
+    assert(heads && strstr(heads, "Set-Cookie: __dcfduid=abc; Path=/\r\n"));
+    assert(strstr(wrote, "GET /api/v9/experiments HTTP/1.1\r\n") && strstr(wrote, "X-Super-Properties: SUPER\r\n"));
+    assert(strstr(wrote, "X-Test: 1\r\n"));
+    assert(strstr(wrote, "Origin: https://discord.com") != NULL); // still added when not supplied
+    {
+        const char *p = wrote;
+        int seen = 0;
+        while ((p = strstr(p, "X-Super-Properties:")) != NULL) seen++, p++;
+        assert(seen == 1); // the extra header replaces, not duplicates, the default
+    }
+    free(heads);
+    free(r.body);
+
+    reset();
+    wrote_len = 0, wrote[0] = 0;
+    static const bytes post_reply = TEXT("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}");
+    replies[0][0] = post_reply;
+    r = http_request_extra("POST", "/users/@me/remote-auth/login", "{\"ticket\":\"t\"}", NULL,
+                           "Content-Type: application/json\r\nX-Super-Properties: SUPER\r\n"
+                           "Cookie: __dcfduid=abc; __sdcfduid=def\r\n", NULL);
+    assert(r.status == 200 && r.body_len == 2);
+    assert(strstr(wrote, "POST /api/v9/users/@me/remote-auth/login HTTP/1.1\r\n"));
+    assert(strstr(wrote, "Content-Type: application/json\r\n") && strstr(wrote, "Content-Length: 14\r\n"));
+    assert(strstr(wrote, "Cookie: __dcfduid=abc; __sdcfduid=def\r\n") &&
+           strstr(wrote, "\r\n\r\n{\"ticket\":\"t\"}"));
+    {
+        const char *p = wrote;
+        int seen_cookie = 0, seen_type = 0;
+        while ((p = strstr(p, "Cookie:")) != NULL) seen_cookie++, p++;
+        p = wrote;
+        while ((p = strstr(p, "Content-Type:")) != NULL) seen_type++, p++;
+        assert(seen_cookie == 1 && seen_type == 1);
+    }
+    free(r.body);
+
     // A long list, plain or packed by the server: the same bytes, the limit is on what comes out.
     static char list[300000], reply[400000];
     uint32_t dice = 1;
