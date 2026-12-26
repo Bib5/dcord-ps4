@@ -159,7 +159,7 @@ With the console on and its FTP server too, `PS4_HOST=<address> python3 ps4/ui/p
 ## Credits and licence
 
 - [dcord](https://github.com/abhi245y/dcord) by abhi245y: the Discord core, the voice engine and the screens. The name is used with the author's permission (24 Dec 2026), on the understanding that this port says plainly that it is the PS4 one.
-- The interface toolkit is by BlackBearReloaded (GPL-3.0-or-later).
+- The interface toolkit is [ps5-homebrew-ui](https://github.com/BlackBearRevived/ps5-homebrew-ui) by BlackBearReloaded, now BlackBearRevived on GitHub (GPL-3.0-or-later).
 - [OpenOrbis](https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain), [ps4-payload-sdk](https://github.com/ps4-payload-dev/sdk) and GoldHEN.
 - The libraries, fonts, sounds and emoji: [ps4/THIRD_PARTY.md](ps4/THIRD_PARTY.md) and [app/THIRD_PARTY_NOTICES.md](app/THIRD_PARTY_NOTICES.md).
 - The logo is this project's own. It is drawn by hand in [docs/logo.svg](docs/logo.svg).

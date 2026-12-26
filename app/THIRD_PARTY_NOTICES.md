@@ -8,8 +8,8 @@ What the interface in `app/` is made of. The libraries that the package links ar
 The screens (`src/screens`, `src/discord`) are dcord's, by [abhi245y](https://github.com/abhi245y/dcord),
 with changes for the PS4: AGPL-3.0-or-later (`LICENSE`).
 
-They are built on [ps5-homebrew-ui](https://github.com/BlackBearReloaded), Copyright (C) 2026
-BlackBearReloaded, GPL-3.0-or-later (`LICENSE.GPL-3.0`): `src/gfx`, `src/ui`, `src/core`, `src/audio`,
+They are built on [ps5-homebrew-ui](https://github.com/BlackBearRevived/ps5-homebrew-ui), Copyright (C) 2026
+BlackBearReloaded (now BlackBearRevived on GitHub), GPL-3.0-or-later (`LICENSE.GPL-3.0`): `src/gfx`, `src/ui`, `src/core`, `src/audio`,
 `src/platform`, `src/app` and `host`. This repository keeps only the parts that the Discord screens use.
 GPLv3 section 13 lets them be combined with AGPL code, so the app as a whole is distributed under
 AGPL-3.0-or-later.
@@ -37,8 +37,8 @@ Twitter, Inc and other contributors, CC-BY 4.0. They are packed in one sheet, wi
 
 ## Sound effects
 
-`assets/audio/sfx/paper/*.wav` are sound effects of [ProsperoPuzzles](https://github.com/blackbearreloaded/ProsperoPuzzles)
-and `assets/audio/sfx/glass/*.wav` those of ProsperoEden, both by BlackBearReloaded, who generated them with
+`assets/audio/sfx/paper/*.wav` are sound effects of [ProsperoPuzzles](https://github.com/BlackBearRevived/ProsperoPuzzles)
+and `assets/audio/sfx/glass/*.wav` those of [ProsperoEden](https://github.com/BlackBearRevived/ProsperoEden), both by BlackBearReloaded, who generated them with
 ElevenLabs Sound Effects v2. Copyright (C) 2026 BlackBearReloaded, distributed under the project licence.
 
 ## Code inside `src/third_party`
