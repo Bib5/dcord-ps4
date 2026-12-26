@@ -340,6 +340,59 @@ void mic_off(DrawList &list, float cx, float cy, float s, Color c)
     list.line(cx - s * 0.42f, cy - s * 0.5f, cx + s * 0.42f, cy + s * 0.42f, s * 0.08f, c);
 }
 
+float moving_text(DrawList &list, const hui::ui::FontRef &font, const std::string &text, float x, float baseline, float size, Color c,
+                  float room, motion::Key k)
+{
+    const float full = font.measure(text, size);
+    if (full <= room)
+    {
+        hui::ui::text(list, font, text, x, baseline, size, c);
+        return full;
+    }
+    const Rect place{x, baseline - size * 1.2f, room, size * 1.7f};
+    const float over = std::ceil(full - room), at = motion::sweep(k, over), fade = 18.0f;
+    list.push_clip(place);
+    hui::ui::text(list, font, text, x - at, baseline, size, c);
+    list.pop_clip();
+    if (at > 0.0f) // it goes on there
+        list.gradient_rect_h({place.x, place.y, fade, place.h}, 0.0f, kRaised, kRaised.with_alpha(0.0f));
+    if (at < over)
+        list.gradient_rect_h({place.x + room - fade, place.y, fade, place.h}, 0.0f, kRaised.with_alpha(0.0f), kRaised);
+    return room;
+}
+
+namespace
+{
+// The call's words, with the room's name apart: it alone can be long.
+struct CallWords
+{
+    std::string before, name, after;
+    float around = 0.0f, room = 0.0f; // width of the words around the name, and of the name's place
+    float width() const { return around + room; }
+};
+CallWords call_words(const Ink &ink, const discord::Voice &voice, const std::string &more, float most)
+{
+    CallWords w;
+    const std::string all = voice_status(voice);
+    const std::size_t at = voice.room_name.empty() ? std::string::npos : all.find(voice.room_name);
+    if (at == std::string::npos)
+        w.before = all;
+    else
+        w.before = all.substr(0, at), w.name = voice.room_name, w.after = all.substr(at + w.name.size());
+    w.after += more;
+    w.around = ink.fonts.regular.measure(w.before, 24.0f) + ink.fonts.regular.measure(w.after, 24.0f);
+    w.room = std::min(std::ceil(ink.fonts.regular.measure(w.name, 24.0f)), std::max(80.0f, most - w.around));
+    return w;
+}
+void draw_words(DrawList &list, const Ink &ink, const CallWords &w, float x, float baseline)
+{
+    x += hui::ui::text(list, ink.fonts.regular, w.before, x, baseline, 24.0f, kText);
+    if (!w.name.empty())
+        moving_text(list, ink.fonts.regular, w.name, x, baseline, 24.0f, kText, w.room, motion::key("call-name", w.name));
+    hui::ui::text(list, ink.fonts.regular, w.after, x + w.room, baseline, 24.0f, kText);
+}
+} // namespace
+
 // "Joining Raid Night…", "In Raid Night · 12", "Voice lost": what the voice pill and dock say.
 std::string voice_status(const discord::Voice &voice)
 {
@@ -372,19 +425,19 @@ Color voice_dot(const discord::Voice &voice)
     return voice.state == discord::VoiceState::connected ? kCoral : kDim;
 }
 
-float voice_pill(DrawList &list, const Ink &ink, const discord::Voice &voice, float y, float h)
+float voice_pill(DrawList &list, const Ink &ink, const discord::Voice &voice, float y, float h, float left)
 {
     if (!voice.active())
         return 0.0f;
-    const std::string text = voice_status(voice) + ((voice.muted || voice.system_mute) && voice.state == discord::VoiceState::connected ? " · muted" : "");
     const float right = 1920.0f - style::kMargin;
-    const float tw = ink.fonts.regular.measure(text, 24.0f);
     const bool muted = (voice.muted || voice.system_mute) && voice.state == discord::VoiceState::connected;
-    const float w = tw + (muted ? 120.0f : 84.0f);
+    const float beside = muted ? 120.0f : 84.0f; // the dot and the microphone
+    const CallWords words = call_words(ink, voice, muted ? " · muted" : "", std::min(560.0f, right - left - beside));
+    const float w = words.width() + beside;
     const Rect pill{right - w, y, w, h};
     list.rounded_rect(pill, pill.h * 0.5f, kRaised);
     list.circle(pill.x + 36.0f, pill.cy(), 9.0f, voice_dot(voice));
-    hui::ui::text(list, ink.fonts.regular, text, pill.x + 60.0f, pill.cy() + 9.0f, 24.0f, kText);
+    draw_words(list, ink, words, pill.x + 60.0f, pill.cy() + 9.0f);
     if (muted)
         mic_off(list, right - 38.0f, pill.cy(), 30.0f, kDim);
     return w;
@@ -447,12 +500,12 @@ void headset_badge(DrawList &list, const Ink &ink, const discord::Bluetooth &bt,
     }
 }
 
-void voice_dock(DrawList &list, const Ink &ink, const discord::Snapshot &s, float y, float h, float right)
+float voice_dock(DrawList &list, const Ink &ink, const discord::Snapshot &s, float y, float h, float right)
 {
     const discord::Voice &voice = s.voice;
     if (!voice.active())
-        return;
-    const std::string text = voice_status(voice);
+        return right;
+    const CallWords words = call_words(ink, voice, "", 330.0f);
     const bool muted = (voice.muted || voice.system_mute) && voice.state == discord::VoiceState::connected;
     const auto seats = s.seats.find(voice.channel_id);
     const std::size_t people = seats == s.seats.end() ? 0 : seats->second.size();
@@ -462,13 +515,13 @@ void voice_dock(DrawList &list, const Ink &ink, const discord::Snapshot &s, floa
     const std::size_t shown = std::min(people, kFaces);
     const float faces_w = shown == 0 ? 0.0f : kFaceStep * static_cast<float>(shown - 1) + kFaceR * 2.0f + 16.0f;
     const float more_w = people > shown ? 64.0f : 0.0f;
-    const float tw = ink.fonts.regular.measure(text, 24.0f);
+    const float tw = words.width();
     const float icons_w = muted ? 44.0f : 0.0f;
     const float w = 60.0f + tw + faces_w + more_w + icons_w + 24.0f;
     const Rect dock{right - w, y, w, h};
     list.rounded_rect(dock, dock.h * 0.5f, kRaised);
     list.circle(dock.x + 36.0f, dock.cy(), 9.0f, voice_dot(voice));
-    hui::ui::text(list, ink.fonts.regular, text, dock.x + 60.0f, dock.cy() + 9.0f, 24.0f, kText);
+    draw_words(list, ink, words, dock.x + 60.0f, dock.cy() + 9.0f);
     float x = dock.x + 60.0f + tw + 24.0f;
     if (seats != s.seats.end())
         for (std::size_t i = 0; i < shown; ++i)
@@ -489,6 +542,7 @@ void voice_dock(DrawList &list, const Ink &ink, const discord::Snapshot &s, floa
                       21.0f, kDim);
     if (muted)
         mic_off(list, right - 38.0f, dock.cy(), 30.0f, kDim);
+    return dock.x;
 }
 
 std::string compact(int n)

@@ -1454,11 +1454,16 @@ void Chat::draw_header(const discord::Snapshot &s, DrawList &list) const
 {
     if (dm())
     {
+        // Call (Square) and Profile (Options). The call's state sits to its left, and the name keeps clear of it.
+        const Rect profile{kRight - 220.0f, kHeaderY + 4.0f, 220.0f, 64.0f};
+        const Rect call{profile.x - 186.0f, kHeaderY + 4.0f, 170.0f, 64.0f};
+        const float dock = voice_dock(list, ink_, s, kHeaderY, kHeaderH, call.x - 16.0f);
         const discord::User *other = dm_person(s);
         if (other)
         {
             avatar(list, ink_, *other, kMargin + 56.0f, kHeaderY + 40.0f, 54.0f);
-            ui::text(list, ink_.fonts.display, other->name, kMargin + 136.0f, kHeaderY + 50.0f, 56.0f, kText);
+            const std::string name = fit(ink_.fonts.display, other->name, 56.0f, dock - 24.0f - kMargin - 136.0f);
+            ui::text(list, ink_.fonts.display, name, kMargin + 136.0f, kHeaderY + 50.0f, 56.0f, kText);
             // Discord tells only friends' status: for others, what they are to us.
             const discord::Relation what = discord::relation(s, other->id);
             const std::string line = what == discord::Relation::friends    ? status_line(*other)
@@ -1473,16 +1478,11 @@ void Chat::draw_header(const discord::Snapshot &s, DrawList &list) const
             list.circle(kMargin + 146.0f, kHeaderY + 86.0f, 7.0f, dot);
             ui::text(list, ink_.fonts.regular, line, kMargin + 164.0f, kHeaderY + 95.0f, 25.0f, kDim);
         }
-        // Call (Square) and Profile (Options). The call's state sits to its left.
-        const Rect profile{kRight - 220.0f, kHeaderY + 4.0f, 220.0f, 64.0f};
-        const Rect call{profile.x - 186.0f, kHeaderY + 4.0f, 170.0f, 64.0f};
         const bool calling = s.voice.active() && s.voice.channel_id == channel_id_;
         list.rounded_rect(call, 32.0f, kRaised);
         ui::draw_button(list, ink_.fonts, hint_glyphs(), ui::Button::square, call.x + 40.0f, call.cy(), 34.0f);
         ui::text(list, ink_.fonts.semibold, calling ? "In call" : "Call", call.x + 84.0f, call.cy() + 9.0f, 26.0f,
                  calling ? kOnline : kText);
-        if (s.voice.active())
-            voice_dock(list, ink_, s, kHeaderY, kHeaderH, call.x - 16.0f);
         list.rounded_rect(profile, 32.0f, kRaised);
         ui::draw_button(list, ink_.fonts, hint_glyphs(), ui::Button::options, profile.x + 40.0f, profile.cy(),
                         34.0f);
@@ -1492,10 +1492,13 @@ void Chat::draw_header(const discord::Snapshot &s, DrawList &list) const
 
     const discord::Guild *g = discord::find_guild(s, guild_id_);
     float x = left();
-    x += ui::text(list, ink_.fonts.display, g ? g->name : std::string(), x, 78.0f, 52.0f, kText);
-    x += ui::text(list, ink_.fonts.display, "  /  ", x, 78.0f, 52.0f, kFaint);
-    ui::text(list, ink_.fonts.display, "#" + channel_name(s), x, 78.0f, 52.0f, Color::rgb(0xb9bfdc));
-    voice_dock(list, ink_, s, kHeaderY, kHeaderH, kRight);
+    const float end = voice_dock(list, ink_, s, kHeaderY, kHeaderH, kRight) - 24.0f; // the names keep clear of the call
+    const std::string channel = "#" + channel_name(s);
+    const auto &font = ink_.fonts.display;
+    const float rest = font.measure("  /  ", 52.0f) + font.measure(channel, 52.0f);
+    x += ui::text(list, font, fit(font, g ? g->name : std::string(), 52.0f, std::max((end - x) * 0.45f, end - x - rest)), x, 78.0f, 52.0f, kText);
+    x += ui::text(list, font, "  /  ", x, 78.0f, 52.0f, kFaint);
+    ui::text(list, font, fit(font, channel, 52.0f, end - x), x, 78.0f, 52.0f, Color::rgb(0xb9bfdc));
 }
 
 void Chat::draw_message(const discord::Snapshot &s, DrawList &list, const Row &row, const Rect &r, bool focused) const
@@ -2131,8 +2134,7 @@ void Chat::draw_channel_list(const discord::Snapshot &s, DrawList &list) const
         const std::string title = v.state != discord::VoiceState::connected ? voice_status(v)
                                   : v.guild_id.empty() ? "Call with " + v.room_name
                                                        : v.room_name + " · " + std::to_string(v.member_count);
-        ui::text(list, ink_.fonts.semibold, fit(ink_.fonts.semibold, title, 25.0f, d.w - 100.0f), d.x + 72.0f,
-                 d.y + 55.0f, 25.0f, kText);
+        moving_text(list, ink_.fonts.semibold, title, d.x + 72.0f, d.y + 55.0f, 25.0f, kText, d.w - 100.0f, motion::key("dock-name", v.room_name));
         const auto seats = s.seats.find(v.channel_id);
         if (seats != s.seats.end())
         {

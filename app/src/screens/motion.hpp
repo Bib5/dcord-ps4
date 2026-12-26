@@ -65,6 +65,10 @@ float shown(Key k, float seconds = 0.2f);
 // 0..1 over `seconds` since this came up; starts anew when it had been away for a frame.
 float since(Key k, float seconds);
 
+// How far a text that is `length` too long for its place has moved: to its end and back, with a rest at both. It is
+// how the rest is read, so it goes with the animations off too, at 30 frames a second and none while it rests.
+float sweep(Key k, float length);
+
 // ---- the focus
 // The outline around the focused element: where it is drawn now, on its way to r. The calls of a
 // frame are told apart by their order, so the outline of a menu does not come from the one under it.

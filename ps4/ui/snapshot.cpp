@@ -267,6 +267,27 @@ static void screens_of_people(discord::Snapshot &s, const Press &press, const Lo
     look("home-more-friends-open");
     press(bit(Action::page_prev), Direction::none);
 
+    // A call in a channel with a very long name: it stays in its place, on every page.
+    const discord::Voice call = s.voice;
+    const std::string server = s.guilds[0].name;
+    s.voice.room_name = "Stob roglobu trenificat academic sala sobolan 0 somn 100 mananc 100 nu mai sunt elev", s.voice.muted = true;
+    s.guilds[0].name = "The server with the longest name that Discord takes: one hundred letters, all of them needed";
+    look("long-call-home");
+    for (int i = 0; i < 2; ++i)
+        press(bit(Action::page_next), Direction::none);
+    press(bit(Action::confirm), Direction::none);
+    look("long-call-server");
+    press(bit(Action::confirm), Direction::none);
+    look("long-call-chat");
+    press(bit(Action::back), Direction::none), press(bit(Action::back), Direction::none);
+    press(bit(Action::page_next), Direction::none);
+    press(bit(Action::confirm), Direction::none);
+    look("long-call-dm");
+    press(bit(Action::back), Direction::none);
+    for (int i = 0; i < 3; ++i)
+        press(bit(Action::page_prev), Direction::none);
+    s.voice = call, s.guilds[0].name = server;
+
     // Settings, Appearance: another colour, then one picked from the wheel.
     press(bit(Action::menu), Direction::none);
     press(0, Direction::down), press(0, Direction::right);

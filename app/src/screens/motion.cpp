@@ -21,14 +21,14 @@ struct Item
 {
     Spring spring;
     double value = 0.0;
-    float pulse = 0.0f, age = 0.0f;
+    float pulse = 0.0f, age = 0.0f, real = 0.0f; // age: in steps of a frame; real: what the clock says
     unsigned seen = 0;
 };
 std::unordered_map<Key, Item> items;
 std::unordered_map<Key, float> pictures; // shown(): seconds, for as long as the app runs
 
 unsigned frame = 1;
-float passed = 0.0f, dt = 0.0f; // since the last frame drawn; of this one
+float passed = 0.0f, dt = 0.0f, whole = 0.0f; // since the last frame drawn; of this one, and before it was cut
 
 struct Ring
 {
@@ -50,7 +50,7 @@ Item &item(Key k, bool *fresh)
     if (*fresh)
         i = Item{};
     else if (i.seen != frame)
-        i.age += dt;
+        i.age += dt, i.real += whole;
     return i;
 }
 
@@ -76,6 +76,7 @@ void pass(float seconds)
 void begin()
 {
     ++frame;
+    whole = passed;
     dt = std::min(passed, 0.05f); // after a long rest the first frame is one step, not a jump
     passed = 0.0f;
     rings.resize(ring); // those that the last frame did not draw are over
@@ -152,6 +153,21 @@ float shown(Key k, float seconds)
     at->second += dt;
     tween::busy = true;
     return tween::clamp01(at->second / seconds);
+}
+
+float sweep(Key k, float length)
+{
+    bool fresh;
+    Item &i = item(k, &fresh);
+    i.seen = frame;
+    if (length <= 0.0f)
+        return 0.0f;
+    constexpr float kRest = 2.0f, kSpeed = 60.0f, kStep = 1.0f / 30.0f;
+    const float go = length / kSpeed, half = kRest + go;
+    const float round = std::fmod(i.real, 2.0f * half), t = round < half ? round : round - half;
+    const float at = std::round(std::max(0.0f, t - kRest) * kSpeed);
+    tween::wake_in(t < kRest ? kRest - t : kStep);
+    return std::min(round < half ? at : length - at, length);
 }
 
 // ---- the focus
