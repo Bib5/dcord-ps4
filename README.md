@@ -69,6 +69,7 @@ Confirmed on the console:
 - The call goes on in the game, with your microphone (firmware 14.02 only). No PC or phone is needed.
 - Mute and deafen in the game, with buttons you can change.
 - Watching someone's screen in the call, at 720p and 30 pictures a second.
+- **Sharing your own screen, with sound** (new in 1.1): see [Go Live](#go-live).
 - "Playing …" with the name of the game, its cover and the time.
 - Uploads of screenshots and files.
 - GIFs that move (**Settings → Appearance** turns them off).
@@ -80,13 +81,25 @@ Confirmed on the console:
 
 Built and tested only on a computer so far. Please say if something does not work on your console:
 
+- In Go Live: the sounds of the PS4's own menus, 540p and 360p, and the second method ("Game picture") with a game on the screen.
 - The faster start and Home shown from the last time.
 - Animated avatars and banners, and who is typing.
 - The DMs tab, and **Settings → Developer**: temperatures, processor and memory in use.
 - Names in decorated letters (𝗯𝗼𝗹𝗱, ꜱᴍᴀʟʟ ᴄᴀᴘꜱ, 『brackets』), and Japanese, Chinese, Korean and Arabic with the console's own fonts.
 - Friend requests, volume and mute for one person, accent colours.
 
-Not included: sharing your own screen, and the PS5 overlay. Dcord uses the headset and microphone that the PS4 itself recognises; dcord's own support for other Bluetooth and USB headsets is not in this port.
+Not included: the PS5 overlay. Dcord uses the headset and microphone that the PS4 itself recognises; dcord's own support for other Bluetooth and USB headsets is not in this port.
+
+### Go Live
+
+Join a call and choose **Go Live** in the voice room. The PayLoader server has to be on when Dcord starts, as for calls in games. Tried on one ordinary PS4 with firmware 14.02; nobody has tried a PS4 Pro.
+
+- **Everything on the television is shared**, notifications and messages too. The PS4's own video encoder does the work, so it takes little: 3 to 9% of one processor core at 720p. GTA V ran beside it, with no picture lost in 13,721.
+- **720p at 30 or 60 pictures a second.** Auto picks 60 with Nitro and 30 without, as Discord does. At 60 the PS4 may stop recording your game. Resolution, frame rate and bitrate are in **Settings → Go Live**, and the voice room shows what really goes out.
+- **Viewers hear what the television plays, without the call**, so they do not hear themselves. If Dcord finds the call in the sound, it stops the sound. This was measured with a headset on; without one, and inside a game, please ask a viewer. **Settings → Go Live → Sound** turns it off.
+- There is a second method, **Game picture**: a copy of the game's own picture at 540p, compressed on the processor. It is experimental.
+
+Known problem: once, with Go Live on, the screen and the game froze when SHARE was held for GoldHEN's cheat menu, and the console had to be restarted. The cause is not known; the same is reported [without Dcord](https://github.com/GoldHEN/GoldHEN/issues/395). Save your game before you try that.
 
 ### Rest mode
 
@@ -96,7 +109,7 @@ It works with this version: four times out of four, after chatting (twice), with
 
 The call and the microphone worked in 14 games. GTA V crashed once and worked the next time.
 Minecraft (CUSA00265) is not tested: on this console it is very slow without Dcord too.
-Home screens like Itemzflow and Orbita are not taken for games, and the call stays for a minute while you choose a game there (since 1.0.1, tested only on a computer so far).
+Home screens like Itemzflow and Orbita are not taken for games, and the call stays for a minute while you choose a game there (since 1.1).
 If a game crashes right after the plugin loads, the app remembers it and waits longer the next time.
 
 ## How it works
@@ -132,10 +145,9 @@ make pkg    # the package, in build/pkg-<date>/
 ```
 
 `make pkg TEST=1` builds a second app, **Dcord PS4 (test)**, under another title (DCPS00002), with a grey icon. It installs
-beside the first one and shares its account, its settings and its background program; only its own log,
-`/data/ps4-discord-test-app.txt`, is apart. Use it to try something out without touching the app you use.
-
-It also holds the experiments for sharing the PS4's own screen, which is not possible yet. `push.py test capture` makes it load the console's capture libraries at its next start; one of them, libSceVideoRecording, closes the app.
+beside the first one and shares only its account: the background program, the settings, the game plugin and the logs
+(`/data/ps4-discord-test-*`) are its own. Use it to try something out without touching the app you use, and use one of
+the two at a time.
 
 With the console on and its FTP server too, `PS4_HOST=<address> python3 ps4/ui/push.py` copies the newest package to `/data/pkg` (`push.py test` the second app), `PS4_HOST=<address> python3 ps4/logs.py` reads the logs, and `PS4_HOST=<address> python3 ps4/use.py` makes a table of what Dcord used, from those logs.
 
