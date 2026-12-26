@@ -3,7 +3,7 @@
 //   0  the console's own encoder takes the picture on its way to the television (venc.c): all that is on the screen;
 //   1  the plugin copies the game's picture (voice_inject.c) and the processor compresses it with x264: only games.
 // The pictures go to src/stream.c, which sends them to Discord.
-// shortcut: no sound of the game yet; viewers hear the call, as before.
+// The sound comes from the console's own mix, for both (sound.c).
 #include "share_file.h"
 #include "venc.h"
 
@@ -26,6 +26,7 @@
 #include "log.h"
 #include "prefs.h"
 #include "share.h"
+#include "sound.h"
 #include "stream.h"
 #include "tls.h"
 
@@ -321,10 +322,20 @@ static int from_game(char *why, size_t cap)
 
 // ---- on and off
 
+static void sound_out(const uint8_t *opus, size_t n)
+{
+    const bc_sink *const to = sink;
+    if (to && to->audio) to->audio(opus, n);
+}
+int bc_sound(void) { return sound_state(); }
+void bc_call_audio(const int16_t *stereo, int frames) { sound_call(stereo, frames); }
+
 static void *share_main(void *way)
 {
     char why[200] = "";
+    if (prefs_get("golive_sound")) sound_start(sound_out);
     const int rc = way ? from_game(why, sizeof why) : from_screen(why, sizeof why);
+    sound_stop();
     pthread_mutex_lock(&lock);
     const int failed = rc != 0 && want;
     snprintf(state, sizeof state, "%s", failed ? "error" : "off");

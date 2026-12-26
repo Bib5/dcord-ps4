@@ -43,6 +43,8 @@ WEAK void bc_set_sink(const bc_sink *to) { (void)to; }
 WEAK void bc_request_keyframe(void) {}
 WEAK int bc_paced(void) { return 0; }
 WEAK void bc_profile(int *w, int *h, int *fps) { *w = 1280, *h = 720, *fps = 30; }
+WEAK int bc_sound(void) { return 0; }
+WEAK void bc_call_audio(const int16_t *stereo, int frames) { (void)stereo, (void)frames; }
 WEAK const char *bc_seen(int *fps, int *kbps) { return *fps = *kbps = 0, ""; }
 const char *bc_controller(void) { return "ok"; }
 int bc_needs_pairing(void) { return 0; }

@@ -30,6 +30,11 @@ constexpr int kSystemUser = 0xff;
 constexpr int kPortMain = 0;
 constexpr int kPortVoice = 2;
 constexpr unsigned int kFormatS16Stereo = 1;
+#ifdef DCORD_PS4
+constexpr unsigned int kRestricted = 0x10000; // the call: not in the console's recordings, nor in our Go Live (ps4/prx/sound.h)
+#else
+constexpr unsigned int kRestricted = 0;
+#endif
 
 } // namespace
 
@@ -45,7 +50,7 @@ bool AudioOut::open()
     {
         frames_ = frames;
         handle = sceAudioOutOpen(voice_user_ != 0 ? voice_user_ : kSystemUser, voice_user_ != 0 ? kPortVoice : kPortMain, 0, static_cast<unsigned>(frames), audio::kSampleRate,
-                                 kFormatS16Stereo);
+                                 kFormatS16Stereo | (voice_user_ != 0 ? kRestricted : 0));
         if (handle >= 0)
             break;
     }

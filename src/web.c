@@ -950,6 +950,7 @@ static char *voice_json(void)
     cJSON_AddNumberToObject(bc, "lines", height);
     cJSON_AddNumberToObject(bc, "fps", fps);
     cJSON_AddNumberToObject(bc, "kbps", kbps);
+    cJSON_AddNumberToObject(bc, "sound", bc_sound());
     // Pairings: every console user, the one Go Live runs as, and the last pairing's state.
     rp_user users[RP_MAX_USERS];
     int n = rp_users(users, RP_MAX_USERS);

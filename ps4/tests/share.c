@@ -16,12 +16,18 @@
 
 #include "../prx/share.h"
 #include "../prx/share_file.h"
+#include "../prx/sound.h"
 #include "../prx/venc.h"
 #include "broadcast.h"
 #include "stream.h"
 
-static int method, bitrate, size, rate_asked, nitro, stopped;
-int prefs_get(const char *key) { return !strcmp(key, "golive_method") ? method : !strcmp(key, "golive_bitrate") ? bitrate : !strcmp(key, "golive_size") ? size : !strcmp(key, "golive_fps") ? rate_asked : 0; }
+static int method, bitrate, size, rate_asked, nitro, stopped, sound_on, sounds;
+int prefs_get(const char *key) { return !strcmp(key, "golive_method") ? method : !strcmp(key, "golive_bitrate") ? bitrate : !strcmp(key, "golive_size") ? size : !strcmp(key, "golive_fps") ? rate_asked : !strcmp(key, "golive_sound") ? !nitro : 0; }
+// The sound has a test of its own (sound.c).
+void sound_start(void (*to)(const uint8_t *, size_t)) { assert(to && !sound_on), sound_on = 1, sounds++; }
+void sound_stop(void) { sound_on = 0; }
+int sound_state(void) { return sound_on; }
+void sound_call(const int16_t *stereo, int frames) { (void)stereo, (void)frames; }
 int chat_nitro_streams(void) { return nitro; }
 void stream_stop(void) { stopped++; }
 int64_t tls_now_ms(void)
@@ -252,6 +258,7 @@ int main(int argc, char **argv)
         bc_profile(&w, &h, &fps);
         printf("size %d, rate %d, Nitro %d%s: %d x %d at %d, %d kbit/s\n", size, rate_asked, nitro, screen.no60 ? ", 60 refused" : "", w, h, fps, fake.kbps);
         assert(h == cases[i].lines && w == h * 16 / 9 && fps == cases[i].fps && fake.kbps == cases[i].kbps);
+        assert(bc_sound() == !nitro); // in this test the setting follows it
         bc_stop();
         assert(wait_for("off", 1000) && !screen.on && lent == 0);
     }
@@ -285,6 +292,7 @@ int main(int argc, char **argv)
     printf("refused: %s\n", bc_error());
     assert(strstr(bc_error(), "stopped") && lent == 0);
     if (getenv("SAY")) fputs(said, stdout);
+    assert(sounds > 5 && !sound_on);
     puts("share_test: ok");
     return 0;
 }

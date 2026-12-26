@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The plugin loaded into the game: reads PCM from a shared file and plays it through AudioOut
-// v19: Go Live: the picture on the screen, copied by the graphics chip (shot.h), to the background program (share_file.h),
+// v20: the call on a restricted port. v19: Go Live: the picture on the screen, copied by the graphics chip (shot.h), to the background program (share_file.h),
 //      on a thread of its own, without touching any function of the game's, and only while it is asked for
 // v11: the mute and deafen combinations, read from the controller the game opened
 // v10: the game starts the sound, never us
@@ -48,6 +48,7 @@
 #define MIC_RATE    16000 // the only rate the PS4 gives a game
 #define MIC_BYTES   (MIC_GRAIN * sizeof(int16_t))
 #define NOT_STARTED ((int)0x8026000f) // the game has not called sceAudioOutInit yet
+#define RESTRICTED 0x10000
 #define LIVE_GRAINS 2000  // ~10 s; the background program sends at least one grain every 5 s
 
 static int g_port = -1;
@@ -465,14 +466,16 @@ static void *screen_thread(void *arg) {
 static int setup(void) {
     unlink(MIC_LOG);
     g_log_fd = open(LOG_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    prx_log(g_hooked ? "=== VOICE INJECT PRX v19, from a thread of the game ===" : "=== VOICE INJECT PRX v19, direct ===");
+    prx_log(g_hooked ? "=== VOICE INJECT PRX v20, from a thread of the game ===" : "=== VOICE INJECT PRX v20, direct ===");
 
     // If we started the sound first, the game would get "already started" when it does.
     int waits = 0;
-    while ((g_port = sceAudioOutOpen(0xFF, 0x00, 0, GRAIN, RATE, 0x01)) == NOT_STARTED && g_running) {
+    // Restricted: we hear it, the console's recordings and our Go Live do not have it (sound.h).
+    while ((g_port = sceAudioOutOpen(0xFF, 0x00, 0, GRAIN, RATE, 0x01 | RESTRICTED)) == NOT_STARTED && g_running) {
         waits++;
         sceKernelUsleep(200000);
     }
+    if (g_port < 0 && g_port != NOT_STARTED) g_port = sceAudioOutOpen(0xFF, 0x00, 0, GRAIN, RATE, 0x01);
     prx_logrc("waits", waits);
     prx_logrc("aout_open", g_port);
     if (g_port >= 0) {

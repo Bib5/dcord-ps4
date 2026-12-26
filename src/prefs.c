@@ -24,7 +24,7 @@ typedef struct {
 static pref prefs[] = {
     {"golive_quality", 0, 3, 0, 0}, // broadcast.h bc_profile: 720p30, 720p60, 1080p30, 1080p60
     {"golive_method", 0, 1, 0, 0}, // parked: effective_value forces 0; restore it and broadcast.c to enable Remote Play
-    {"golive_size", 0, 3, 0, 0}, {"golive_fps", 0, 2, 0, 0}, // the PS4 port (share.c): Auto, 720, 540, 360; Auto, 30, 60
+    {"golive_size", 0, 3, 0, 0}, {"golive_fps", 0, 2, 0, 0}, {"golive_sound", 0, 1, 1, 1}, // the PS4 port (share.c): Auto, 720, 540, 360; Auto, 30, 60
     {"golive_bitrate", 0, 19, 0, 0}, // broadcast.c bitrate_for: 0 recommended, n: n + 1 Mbit/s (wireless)
     {"mic_gain", 0, 10, 5, 5},      // 5 = as captured, 10 = twice
     {"mic_sensitivity", 0, 10, 5, 5}, // 5 = RMS 150, 2 dB more sensitive per step
