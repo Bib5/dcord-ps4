@@ -37,7 +37,8 @@ const char *const kRows[5][10] = {
     {"z", "x", "c", "v", "b", "n", "m", ",", ".", "?"},
 };
 constexpr int kKeyRows = 5;
-// The top row with Shift (in a form's field: without), and that field's with Shift.
+// The top row with Shift (in a form's field: without), and that field's with Shift. "/" is here, so "?" keeps its
+// key with Shift too: the keyboard opens with Shift on, and it looked as if there were no "?" at all.
 const char *const kSymbols[2][10] = {{"-", "_", "=", "+", "/", "\\", ":", ";", "\"", "~"},
                                      {"[", "]", "{", "}", "<", ">", "|", "`", "\xE2\x82\xAC", "\xC2\xA7"}};
 constexpr const char *kDigitShift[] = {"!", "@", "#", "$", "%", "^", "&", "*", "(", ")"};
@@ -96,8 +97,6 @@ std::string Keyboard::key(int row, int col) const
             return ";";
         case '.':
             return ":";
-        case '?':
-            return "/";
         default:
             out[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(out[0])));
         }

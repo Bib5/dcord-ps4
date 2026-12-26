@@ -84,6 +84,19 @@ static const struct SettingHelp kSettingHelp[] = {
     {"golive_quality", "Stream quality",
      "Resolution and frame rate of your stream. Above 720p 30 fps may need Nitro or a boosted "
      "server. Applies from your next stream."},
+    {"golive_method", "Method",
+     "Two ways to share your screen. PS4 encoder sends all that is on the TV, notifications too. Game picture "
+     "copies the game's own picture and compresses it on the processor; outside a game viewers see that you have "
+     "none open. Applies from your next stream."},
+    {"golive_size", "Resolution",
+     "The size of the picture your viewers get. Auto is 720p, the most the PS4 gives to apps. A smaller one "
+     "helps on a slow connection."},
+    {"golive_fps", "Frame rate",
+     "Pictures a second. Auto follows Discord: 60 with Nitro, else 30. If the PS4 cannot give the one you pick, "
+     "your stream uses the other. At 60 the PS4 may stop recording your game."},
+    {"golive_sound", "Sound",
+     "Viewers hear what the PS4 plays: the game, music, videos, the console's menus. The call is left out. If it is "
+     "found in the sound all the same, the sound stops, so that nobody hears themselves. Applies from your next stream."},
     {"golive_bitrate", "Bitrate",
      "How much data your stream uses. Recommended matches the quality. A higher bitrate gives a "
      "sharper picture on a fast connection."},

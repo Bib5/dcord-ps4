@@ -9,6 +9,9 @@
 #define SOUND_STEADY_MS 600
 #define SILENT_GAME_MS 6000
 #define POWER_MS 50
+#define OTHER_PORT 19041 // as in the test app
+#define ALONE_MS 1200
+#define OTHER_LOOK_MS 200
 #define main ingame_main
 #include "../prx/ingame.c"
 #undef main
@@ -29,7 +32,9 @@ char *(*app_core_system)(void);
 int app_core_told(void) { return -1; }
 int app_core_asleep(void) { return sleeping; }
 void app_core_wake(void) { wakes++; sleeping = 0; }
-static _Atomic int rests;
+static _Atomic int rests, made_room, moves;
+void bc_call_moved(void) { moves++; }
+void app_core_leave(int told) { (void)told; made_room++; }
 void app_core_rest(void) { rests++; sleeping = 1; }
 int app_user_enter(const char *a, const char *b) { (void)a, (void)b; return 0; }
 int voice_wanted(void) { return wanted; }
@@ -357,9 +362,23 @@ static void check(void)
     WAIT(leaves == 1 && alerts == before + 1, 3000);
     assert(plugins == 3);
 
+    // The test app's program, without its app and without a call, a game on the screen: it stays, or Discord would no
+    // longer show the game. It makes room only for the first app's program.
+    firmware = 1;
+    console = (console_state){.game = 5, .title = "CUSA00004"};
+    usleep(2500000);
+    assert(!made_room && !strcmp(playing, "CUSA00004"));
+    struct sockaddr_in at = {.sin_family = AF_INET, .sin_port = htons(OTHER_PORT), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    const int other = socket(AF_INET, SOCK_STREAM, 0);
+    setsockopt(other, SOL_SOCKET, SO_REUSEADDR, &(int){1}, sizeof(int));
+    assert(bind(other, (struct sockaddr *)&at, sizeof at) == 0 && listen(other, 8) == 0);
+    WAIT(made_room, 1000);
+    close(other);
+
     stop = 1;
     pthread_join(t, NULL);
     assert(stopped && leaves == 1);
+    assert(moves >= 4 && moves % 2 == 0); // into a game and out of it, each time
     exit(0);
 }
 

@@ -106,7 +106,12 @@ bool read_change(Snapshot &s, const std::string &event);
 class Client
 {
   public:
-    explicit Client(int port = 9041) : port_(port) {}
+#ifdef DCORD_TEST // the PS4 port's second app
+    static constexpr int kPort = 9141;
+#else
+    static constexpr int kPort = 9041;
+#endif
+    explicit Client(int port = kPort) : port_(port) {}
     ~Client();
     Client(const Client &) = delete;
     Client &operator=(const Client &) = delete;

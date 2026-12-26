@@ -134,6 +134,13 @@ constexpr app::TourStep kTour[] = {
     {0.4f, action_bit(Action::back)},
 
 #endif
+#ifdef DCORD_PS4
+    {0.4f, 0, Direction::down}, // Go Live
+    {0.6f, 0, Direction::none, "settings-go-live"},
+    {0.4f, 0, Direction::right},
+    {0.6f, 0, Direction::none, "settings-go-live-help"},
+    {0.4f, action_bit(Action::back)},
+#endif
     {0.4f, 0, Direction::down}, // Overlay
     {0.6f, 0, Direction::none, "settings-overlay"},
     {0.4f, 0, Direction::right}, // Overlay row: show the live loading state.

@@ -40,13 +40,14 @@ run() { # name command...
 {
     run keys build/prx/keys_test
     run hook build/prx/hook_test
-    run screen build/prx/screen_test
+    run shot build/prx/shot_test
     run ingame "$B/ingame_test"
     run goodbye "$B/goodbye_test"
     run stream make -f ps4/ui/Makefile stream-test
+    run share make -f ps4/ui/Makefile share-test
     run realloc "$B/realloc_test" "$B/realloc/malloc.elf"
 } &
-for t in dave members changes resume http_keep core_link recall login files fonts small rtp_in mic once json_trim big_account roots lists; do
+for t in dave golive sound members changes resume http_keep core_link recall login files fonts small rtp_in mic once json_trim big_account roots lists; do
     run "$t" "$B/${t}_test"
 done &
 {

@@ -5,7 +5,7 @@
 #include "stream.h"
 #include "voice.h"
 
-#ifndef DCORD_PS4 // in the app: ps4/ui/watch.c
+#ifndef DCORD_PS4 // in the app: src/stream.c
 void stream_on_dispatch(const char *type, cJSON *d) { (void)type, (void)d; }
 cJSON *stream_take_gateway(void) { return NULL; }
 #endif

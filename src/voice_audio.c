@@ -32,9 +32,7 @@
 #include "overlay.h"
 #include "controller_voice.h"
 #include "notify.h"
-#ifdef __PROSPERO__
 #include "broadcast.h"
-#endif
 #include "prefs.h"
 #include "voice_proto.h"
 #include "voice.h"
@@ -1646,6 +1644,9 @@ static void play(void)
         vau_mix_out(acc, out);
     else
         memset(out, 0, sizeof out);
+#ifdef DCORD_PS4
+    bc_call_audio(out, VAU_FRAME); // Go Live must not send it back to those who speak
+#endif
     if (any && (output_owner & (VAU_EXT_BT | VAU_EXT_REMOTE_PLAY | VAU_EXT_USB))) {
         pthread_mutex_lock(&ext_mu);
         ds5_pcm_receive(&ext_out, (const uint8_t *)out, sizeof out); // little endian

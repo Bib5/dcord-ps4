@@ -4,6 +4,8 @@
 #include "discord/client.hpp"
 #include "discord/lists.hpp"
 #include "discord/movie.hpp"
+#include "core/tween.hpp"
+#include "screens/motion.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -137,9 +139,43 @@ static void movies(const std::string &folder, const char *name, int w, int h, in
     }
 }
 
+// A name too long for its place goes to its end and back, also with the animations off, and asks for few frames.
+static void sweep()
+{
+    namespace motion = screens::motion;
+    namespace tween = hui::tween;
+    tween::kMotion = false;
+    const motion::Key k = motion::key("test-sweep");
+    constexpr float kLong = 120.0f; // 2 s on the way, 2 s of rest at both ends: 8 s for all of it
+    float seconds = 0.0f, was = 0.0f, most = 0.0f, step = 0.0f;
+    int frames = 0, turns = 0;
+    bool right = true, quiet = true;
+    for (bool there = false; seconds < 24.0f; ++frames)
+    {
+        tween::busy = false, tween::wake = 1.0f;
+        motion::begin();
+        const float at = motion::sweep(k, kLong);
+        const float t = std::fmod(seconds, 8.0f), due = t < 2.0f ? 0.0f : t < 4.0f ? (t - 2.0f) * 60.0f : t < 6.0f ? kLong : (8.0f - t) * 60.0f;
+        right &= std::fabs(at - due) <= 1.5f && at == std::floor(at) && at >= 0.0f && at <= kLong;
+        quiet &= !tween::busy;
+        step = std::max(step, std::fabs(at - was)), most = std::max(most, at), was = at;
+        if ((at == kLong) != there)
+            there = !there, turns += there;
+        seconds += tween::wake;
+        motion::pass(tween::wake);
+    }
+    std::printf("     24 s: %d frames, to %.0f of 120 and back %d times, at most %.0f pixels in one\n", frames, most, turns, step);
+    check("a long name moves to its end and back, with a rest at both", right && turns == 3 && most == kLong && step <= 3.0f);
+    check("at 30 frames a second, and hardly any while it rests", quiet && frames < 12 * 31 + 20);
+    motion::begin();
+    check("a name that fits stays", motion::sweep(motion::key("test-short"), 0.0f) == 0.0f);
+    tween::kMotion = true;
+}
+
 int main(int argc, char **argv)
 {
     lists();
+    sweep();
     const std::string folder = argc > 1 ? argv[1] : "build/movies";
     movies(folder, "small.gif", 160, 90, 12, 100, 0.0);
     movies(folder, "small.webp", 160, 90, 12, 100, 1.0);

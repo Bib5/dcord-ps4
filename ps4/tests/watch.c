@@ -277,12 +277,12 @@ static int read_record(uint8_t *type, uint8_t *flags, uint32_t *ts, uint8_t **da
 static void gateway(const char *type, const char *json)
 {
     cJSON *d = cJSON_Parse(json);
-    stream_on_dispatch(type, d);
+    watch_on_dispatch(type, d);
     cJSON_Delete(d);
 }
 static int op_taken(const char *key)
 {
-    cJSON *m = stream_take_gateway();
+    cJSON *m = watch_take_gateway();
     const int code = m ? cJSON_GetObjectItem(m, "op")->valueint : 0;
     assert(!m || strcmp(str(cJSON_GetObjectItem(m, "d"), "stream_key"), key) == 0);
     cJSON_Delete(m);

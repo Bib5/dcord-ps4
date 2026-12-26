@@ -27,6 +27,7 @@
 #include "prefs.h"
 #include "remote_auth.h"
 #include "status.h"
+#include "stream.h"
 #include "tls.h"
 #include "volumes.h"
 #include "voice.h"
@@ -301,6 +302,7 @@ int app_core_start(const char *dir, const char *prefs_dir, int user, const char 
     }
     volumes_start(prefs_dir);
     voice_init(prefs_dir);
+    stream_init();
     chat_set_alert(alert);
     LOG("core: API ready");
     return spawn(session, NULL);
@@ -343,11 +345,14 @@ int core_sign_out(void)
 }
 static void disconnect(void)
 {
+    stream_golive(0, NULL);
+    stream_wait_stopped(2000);
     voice_leave();
     voice_wait_stopped(2000);
     for (int i = 0; i < 100 && voice_request_pending(); i++) // the "we left" message goes out through the gateway
         usleep(20000);
     gateway_switch(1);
+    stream_forget_gateway();
 }
 void app_core_stop(void)
 {

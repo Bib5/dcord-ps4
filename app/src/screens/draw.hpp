@@ -123,11 +123,15 @@ void shield(DrawList &list, float cx, float cy, float s, Color c);
 void headphones(DrawList &list, float cx, float cy, float s, Color c, bool slash);
 void hang_up(DrawList &list, float cx, float cy, float s, Color c);
 
+// Text on kRaised in no more than `room`: a longer one moves through it (motion::sweep). Returns the width it takes.
+float moving_text(DrawList &list, const hui::ui::FontRef &font, const std::string &text, float x, float baseline, float size, Color c,
+                  float room, motion::Key k);
 // "In Raid Night · 12", "Call with Theo", "Connecting…": the call in a few words.
 std::string voice_status(const discord::Voice &voice);
-// The pill at the top right of every screen while in voice: room, count, muted.
+// The pill at the top right of every screen while in voice: room, count, muted. It starts right of `left`; the name of
+// the room, which can be long, moves through what is left for it.
 // Returns its width, 0 when not in voice.
-float voice_pill(DrawList &list, const Ink &ink, const discord::Voice &voice, float y, float h);
+float voice_pill(DrawList &list, const Ink &ink, const discord::Voice &voice, float y, float h, float left);
 // The paired Bluetooth headset, its right edge at right: a round badge (lit with a green dot
 // when connected, grey when not) that widens into "Connecting headset…" (open 0..1).
 void headset_badge(DrawList &list, const Ink &ink, const discord::Bluetooth &bt, float right, float y, float h,
@@ -135,7 +139,7 @@ void headset_badge(DrawList &list, const Ink &ink, const discord::Bluetooth &bt,
 // Headphones, about 40 px across.
 void headphones(DrawList &list, float cx, float cy, Color c);
 // The same on a chat or server page: the room's faces too. Nothing while idle.
-void voice_dock(DrawList &list, const Ink &ink, const discord::Snapshot &snapshot, float y, float h, float right);
+float voice_dock(DrawList &list, const Ink &ink, const discord::Snapshot &snapshot, float y, float h, float right); // its left edge
 
 // 213515 -> "213.5K": member counts of big servers.
 std::string compact(int n);

@@ -201,7 +201,12 @@ bool read_file(const std::string &path, std::string *data, std::size_t max_bytes
 bool ensure_directory(const std::string &path)
 {
     const AsOwner owner;
-    if (::mkdir(path.c_str(), 0755) == 0 || errno == EEXIST)
+    const bool made = ::mkdir(path.c_str(), 0755) == 0;
+#ifdef DCORD_PS4
+    if (made) // the background program saves the settings here, as root, which on this console minds the permissions too
+        ::chmod(path.c_str(), 0777);
+#endif
+    if (made || errno == EEXIST)
     {
         struct stat info
         {

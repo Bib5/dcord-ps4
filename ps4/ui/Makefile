@@ -25,6 +25,7 @@ ifneq ($(TITLE)$(PS4),)
 ARCH += -ffunction-sections
 endif
 comma := ,
+X264 := .deps/x264/install/$(if $(PS4),payload,mac)
 B := build/ui-$(if $(TITLE),app,$(if $(PS4),ps4,mac))$(if $(TEST),-test)
 HB := .deps/src/harfbuzz-11.2.1/src
 WEBP := .deps/src/libwebp-1.4.0
@@ -35,8 +36,8 @@ UI := $(APP) ps4/ui/gfx/gl_batch.cpp ps4/ui/gfx/renderer.cpp
 STB := $(wildcard app/src/third_party/stb/*.c)
 WEBP_SRC := $(wildcard $(WEBP)/src/dec/*.c $(WEBP)/src/demux/*.c $(WEBP)/src/dsp/*.c $(WEBP)/src/utils/*.c)
 # ps4/ui comes first: its gfx/ headers replace the OpenGL ones.
-# TEST=1 (with TITLE=1): a second app, installed beside the first one, for trying things out. It shares
-# the account, the settings and the background program with it, and keeps a log of its own.
+# TEST=1 (with TITLE=1 or PS4=1): a second app, installed beside the first one, for trying things out, with a
+# background program, a plugin and files of its own (dcord_test.h).
 FLAGS := -O2 -DDCORD_PS4 $(if $(TEST),-DDCORD_TEST=1) $(ARCH) -MMD -Ips4/ui -Iapp/src -Iapp/host -isystem $(HB) -isystem $(WEBP)/src -isystem .deps/src
 include ps4/ui/core.mk
 OBJ := $(UI:%=$(B)/%.o) $(STB:%=$(B)/%.o) $(WEBP_SRC:%=$(B)/%.o) $(B)/$(HB)/harfbuzz.cc.o
@@ -75,30 +76,50 @@ $(B)/dave_test: $(DAVE_LIBS) $(DAVE_TEST_OBJ) $(B)/dave/dave_session.o $(B)/dave
 # The voice codec: what of its noise can be heard, and mono voices decoded once.
 $(B)/codec_test: $(DAVE_LIBS) $(DAVE_TEST_OBJ) $(B)/core/ps4/tests/codec.c.o
 	@echo "LD $@"; $(HOST_CXX) -o $@ $(filter %.o,$^) $(DAVE_LIBS)
+# dcord's own test of the side that sends a stream (src/stream.c), with everything around it simulated.
+$(B)/golive_test: tests/golive.c src/stream.c src/broadcast.h src/capture_proto.h $(filter %/src/voice_proto.c.o $(B)/core/$(CJSON)/% $(B)/core/$(MBED)/%,$(CORE_OBJ))
+	@echo "LD $@"; $(HOST_CC) -std=gnu11 -g -O1 -Wall -Wextra -Isrc -I$(DAVE)/include -I$(MBED)/include -I$(CJSON) '-DMBEDTLS_USER_CONFIG_FILE="$(CORE_CONFIG)"' -o $@ $< $(filter %.o,$^)
 $(B)/dave/dave_session.o: tests/dave_session.c
 	@mkdir -p $(@D)
 	@$(HOST_CC) $(CORE_FLAGS) -Itests -c $< -o $@
 $(B)/dave/%.o: tests/dave/%.cpp
 	@mkdir -p $(@D)
 	@$(HOST_CXX) -std=c++17 -O2 -I$(DAVE)/include -I$(DAVE)/include/mlspp -Itests/dave -c $< -o $@
+# Go Live's picture, both ways: compressed by x264, decoded by ffmpeg, compared (share-test).
+$(B)/share_test: ps4/tests/share.c ps4/prx/share.c ps4/prx/sound.h ps4/prx/venc.c ps4/prx/share.h ps4/prx/share_file.h ps4/prx/venc.h $(X264)/lib/libx264.a
+	@mkdir -p $(@D)
+	@echo "LD $@"; $(HOST_CC) -std=gnu11 -g -O1 -Wall -Wextra -fsanitize=address,undefined -DDCORD_PS4 -Isrc -Ips4/prx -I$(X264)/include -I$(CJSON) -I$(MBED)/include -o $@ $(filter %.c,$^) $(X264)/lib/libx264.a
+# The sound of Go Live, from a sound service that writes as the console's does (it takes half a minute, six cases at once: 8 s).
+$(B)/sound_test: ps4/tests/sound.c ps4/prx/sound.c ps4/prx/sound.h $(filter $(B)/core/$(OPUS)/%,$(CORE_OBJ))
+	@echo "LD $@"; $(HOST_CC) -std=gnu11 -g -O2 -Wall -Wextra -fsanitize=address,undefined -DDCORD_PS4 -Isrc -Ips4/prx -I$(OPUS)/include -I$(CJSON) -I$(MBED)/include -o $@ $(filter %.c %.o,$^)
+.PHONY: share-test
+share-test: $(B)/share_test
+	$(B)/share_test build/share
+	python3 ps4/tests/share_look.py build/share 960 540
 .PHONY: snapshots bench
 bench: $(B)/bench
 # Voice in games: ingame.elf with PS4=1; on the Mac only for the tests.
 GUEST_WRAP := pthread_create pthread_join pthread_detach pthread_key_create pthread_key_delete atexit __cxa_atexit \
 	socket socketpair accept pipe open close poll usleep recv pthread_cond_wait pthread_cond_timedwait
 HEAP_WRAP := malloc calloc realloc free strdup
-INGAME_OBJ = $(CORE_OBJ) $(B)/core/ps4/prx/ingame.c.o $(B)/core/ps4/prx/guest.c.o $(B)/core/ps4/prx/system_look.c.o $(B)/core/ps4/prx/heap.c.o $(B)/core/ps4/prx/game.c.o $(B)/ps4/prx/mic_up.cpp.o $(B)/core/ps4/log_ps4.c.o
-$(B)/ingame.elf: $(DAVE_LIBS) $(INGAME_OBJ)
-	@echo "LD $@"; $(HOST_CXX) $(if $(PS4),-Wl$(comma)--gc-sections -Wl$(comma)-s $(foreach f,$(HEAP_WRAP) $(GUEST_WRAP) _open _close,-Wl$(comma)--wrap=$(f))) -o $@ $(INGAME_OBJ) $(DAVE_LIBS) $(if $(PS4),-lSceUserService -lSceSystemService)
+# x264 compresses the game's picture for Go Live (ps4/x264.sh); the console's encoder needs nothing but the console.
+$(B)/core/ps4/prx/share.c.o: CORE_FLAGS += -I$(X264)/include
+$(X264)/lib/libx264.a:
+	ps4/x264.sh $(notdir $(X264))
+$(B)/core/ps4/prx/share.c.o: | $(X264)/lib/libx264.a
+INGAME_OBJ = $(CORE_OBJ) $(addprefix $(B)/core/ps4/prx/,share.c.o sound.c.o venc.c.o venc_ps4.c.o) $(B)/core/ps4/prx/ingame.c.o $(B)/core/ps4/prx/guest.c.o $(B)/core/ps4/prx/system_look.c.o $(B)/core/ps4/prx/heap.c.o $(B)/core/ps4/prx/game.c.o $(B)/ps4/prx/mic_up.cpp.o $(B)/core/ps4/log_ps4.c.o
+$(B)/ingame.elf: $(DAVE_LIBS) $(X264)/lib/libx264.a $(INGAME_OBJ)
+	@echo "LD $@"; $(HOST_CXX) $(if $(PS4),-Wl$(comma)--gc-sections -Wl$(comma)-s $(foreach f,$(HEAP_WRAP) $(GUEST_WRAP) _open _close,-Wl$(comma)--wrap=$(f))) -o $@ $(INGAME_OBJ) $(X264)/lib/libx264.a $(DAVE_LIBS) $(if $(PS4),-lSceUserService -lSceSystemService)
 	$(if $(PS4),@python3 ps4/ui/scrub.py $@)
 # The game plugin, embedded in the program (install_plugin).
 ifdef PS4
-$(B)/core/ps4/prx/ingame.c.o: build/prx/voice_inject.prx
+PRX := build/prx$(if $(TEST),-test)/voice_inject.prx
+$(B)/core/ps4/prx/ingame.c.o: $(PRX)
 # Its version is the time it was compiled: whatever changes in the program, it is another version.
 $(B)/core/ps4/prx/ingame.c.o: $(filter-out %/ingame.c.o,$(INGAME_OBJ))
 endif
-build/prx/voice_inject.prx: ps4/prx/voice_inject.c ps4/prx/hook.h ps4/prx/keys.h ps4/prx/screen.h ps4/prx/crtprx.c
-	$(MAKE) -f ps4/prx/Makefile PS4= TITLE= $@
+$(PRX): ps4/prx/voice_inject.c ps4/prx/hook.h ps4/prx/keys.h ps4/prx/line.h ps4/prx/share_file.h ps4/prx/shot.h ps4/prx/crtprx.c
+	$(MAKE) -f ps4/prx/Makefile PS4= TITLE= TEST=$(TEST) $@
 $(B)/ingame_test: ps4/tests/ingame.c ps4/prx/ingame.c ps4/prx/guest.c ps4/prx/heap.c $(B)/ps4/prx/mic_up.cpp.o ps4/log_ps4.c
 	@mkdir -p $(@D)
 	@echo "LD $@"; $(HOST_CC) -DDCORD_PS4 -g -Wall -Wextra -fsanitize=address -Ips4/shim -Isrc -Ips4/ui -I$(MBED)/include -I$(CJSON) -o $@ $< $(CJSON)/cJSON.c ps4/log_ps4.c ps4/prx/guest.c ps4/prx/system_look.c ps4/prx/heap.c $(B)/ps4/prx/mic_up.cpp.o -lc++
@@ -260,8 +281,8 @@ $(B)/leave_test: ps4/tests/leave.c $(B)/leave/wrapped.dylib $(B)/leave/plain.dyl
 $(B)/core_link_test: ps4/tests/core_link.c ps4/ui/core_link.c ps4/ui/core_key.c
 	@mkdir -p $(@D)
 	@echo "LD $@"; $(HOST_CC) -g -Wall -Wextra -fsanitize=address -Isrc -Ips4/ui -I$(MBED)/include -I$(CJSON) -o $@ $< ps4/ui/core_key.c -lz
-TESTS := app_link $(addsuffix _test,app_main big_account changes codec core_link dave files film fonts goodbye heap http_keep ingame inside json_trim kept leave lists login look markdown member_list members mic mixer ogg_opus once realloc \
-	recall resident resume roots rtp_in small start stream_view video_dec voice_note watch clip) scroll
+TESTS := app_link $(addsuffix _test,app_main big_account changes codec core_link dave files film fonts golive goodbye heap http_keep ingame inside json_trim kept leave lists login look markdown member_list members mic mixer ogg_opus once realloc \
+	recall resident resume roots rtp_in share small sound start stream_view video_dec voice_note watch clip) scroll
 .PHONY: tests
 tests: $(TESTS:%=$(B)/%) $(B)/bench build/usage/talk.ogg $(B)/clips/ready $(B)/movie.h264 $(B)/streams/sps.txt
 $(B)/fonts_test: $(B)/ps4/tests/fonts.cpp.o $(addprefix $(B)/,app/src/app/text_engine.cpp.o app/src/core/save_file.cpp.o $(HB)/harfbuzz.cc.o) \

@@ -2,6 +2,7 @@
 #include "json_num.h"
 #ifdef DCORD_PS4
 #include "members.h"
+#include "watch.h"
 #endif
 
 #include <pthread.h>
@@ -172,6 +173,9 @@ static void on_dispatch(gateway *g, const char *t, cJSON *d)
     } else if (strncmp(t, "STREAM_", 7) == 0) {
         LOG("gateway: %s", t);
         stream_on_dispatch(t, d);
+#ifdef DCORD_PS4
+        watch_on_dispatch(t, d); // someone else's
+#endif
     } else {
         // Event names only; message contents stay out of the console log.
         status_event();
@@ -481,6 +485,11 @@ static int send_pending(gateway *g)
             return -1;
     }
     cJSON *op;
+#ifdef DCORD_PS4
+    while ((op = watch_take_gateway()))
+        if (send_json(g, op) != 0) // 20, 19
+            return -1;
+#endif
     while ((op = stream_take_gateway()))
         if (send_json(g, op) != 0) // Go Live ops 18, 22, 19
             return -1;

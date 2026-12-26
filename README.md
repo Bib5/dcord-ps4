@@ -123,7 +123,7 @@ With the app closed and no call, the background program used about 0.14% of one 
 
 ## Build
 
-You need macOS on Apple silicon with Rosetta, Homebrew's `llvm@18`, `cmake` and `ffmpeg`, [OpenOrbis](https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain) 0.5.4 in `~/.local/openorbis`, and [ps4-payload-sdk](https://github.com/ps4-payload-dev/sdk) built from source in `~/.local/ps4-payload-sdk`.
+You need macOS on Apple silicon with Rosetta, Homebrew's `llvm@18`, `cmake`, `nasm` and `ffmpeg`, [OpenOrbis](https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain) 0.5.4 in `~/.local/openorbis`, and [ps4-payload-sdk](https://github.com/ps4-payload-dev/sdk) built from source in `~/.local/ps4-payload-sdk`.
 
 ```bash
 make deps   # the libraries, with checked sums, and DAVE

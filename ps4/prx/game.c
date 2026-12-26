@@ -11,6 +11,9 @@
 
 // In struct proc, on firmware 14.02. Found by searching each process for its title ID and name.
 #define PROC_PID 0xb0
+#define PROC_LIBRARIES 0x340 // from the payload SDK, crt/kernel.c, as are the places in a library's entry
+#define LIBRARY_PATH 8
+#define LIBRARY_BASE 48
 #define PROC_TITLE 0x390
 #define PROC_NAME 0x454
 #define EBOOT "eboot.bin"
@@ -55,15 +58,33 @@ void console_look(console_state *out)
     }
 }
 
+// Where one of the game's libraries starts in its memory, 0 if it has not loaded it. The SDK's own
+// kernel_dynlib_handle follows the list without end: when the game closes meanwhile, the list can lead back
+// into itself. On 26 Dec 2026 we went round for 18 minutes, on a whole core and without a call in the game.
+static intptr_t library(const console_state *state, const char *wanted)
+{
+    char title[10], path[256];
+    if (kernel_copyout(state->game + PROC_TITLE, title, sizeof title) != 0 || memcmp(title, state->title, sizeof title) != 0) return 0;
+    intptr_t at = (intptr_t)kernel_getlong(state->game + PROC_LIBRARIES);
+    for (int i = 0; i < 300 && is_kernel(at); i++) {
+        at = (intptr_t)kernel_getlong(at);
+        const intptr_t text = is_kernel(at) ? (intptr_t)kernel_getlong(at + LIBRARY_PATH) : 0;
+        if (!is_kernel(text) || kernel_copyout(text, path, sizeof path) != 0) return 0;
+        path[sizeof path - 1] = 0;
+        const char *name = strrchr(path, '/');
+        if (name && strcmp(name + 1, wanted) == 0) return (intptr_t)kernel_getlong(at + LIBRARY_BASE);
+    }
+    return 0;
+}
+
 int64_t game_last_sound(const console_state *state)
 {
     static uint8_t ports[SOUND_PORTS][SOUND_PORT_SIZE];
+    const intptr_t base = library(state, "libSceAudioOut.sprx");
     const pid_t pid = (pid_t)kernel_getint(state->game + PROC_PID);
-    uint32_t handle;
-    if (kernel_dynlib_handle(pid, "libSceAudioOut.sprx", &handle) != 0) return -2;
-    const intptr_t base = kernel_dynlib_mapbase_addr(pid, handle);
     intptr_t table = 0;
-    if (!base || mdbg_copyout(pid, base + SOUND_TABLE, &table, sizeof table) != 0) return 0;
+    if (!base) return -2;
+    if (mdbg_copyout(pid, base + SOUND_TABLE, &table, sizeof table) != 0) return 0;
     if (!table) return -1; // sceAudioOutInit creates it
     if (mdbg_copyout(pid, table, ports, sizeof ports) != 0) return 0;
     int64_t last = 0;

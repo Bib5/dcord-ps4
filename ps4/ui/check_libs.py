@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Refuses a program that needs a library which the console does not load by itself for a game, or that
-goes without ps4/ui/once.cpp or ps4/ui/realloc.c, which say why.
+still has OpenOrbis' own guard of function statics or its realloc (ps4/ui/once.cpp and realloc.c say why).
 
 Neither shows when building: the first call stops the app on the PS4 (PRX_NOT_RESOLVED_FUNCTION), and the
 other two do so now and then. Usage: check_libs.py <llvm-readelf> <app.elf>
@@ -22,10 +22,10 @@ if not needed:
 missing = needed - LOADED
 if missing:
     sys.exit("the console does not load by itself:" + ", ".join(sorted(missing)))
-with open(sys.argv[2], "rb") as program:
-    if b"detected recursive initialization" in program.read():
-        sys.exit("OpenOrbis' __cxa_guard_acquire is in it: link ps4/ui/once.cpp")
-names = subprocess.run([sys.argv[1], "-sW", sys.argv[2]], capture_output=True, text=True, check=True).stdout
-if "__wrap_realloc" not in names:
+with open(sys.argv[2], "rb") as file:
+    program = file.read()
+if b"detected recursive initialization" in program:
+    sys.exit("OpenOrbis' __cxa_guard_acquire is in it: link ps4/ui/once.cpp")
+if b"cJSON_Print" in program and b"__wrap_realloc" not in program:
     sys.exit("OpenOrbis' realloc is in it: link ps4/ui/realloc.c with --wrap=realloc")
 print("libraries ok:", ", ".join(sorted(needed)))
