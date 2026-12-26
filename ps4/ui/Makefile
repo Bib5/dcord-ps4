@@ -90,9 +90,8 @@ $(B)/share_test: ps4/tests/share.c ps4/prx/share.c ps4/prx/sound.h ps4/prx/venc.
 	@mkdir -p $(@D)
 	@echo "LD $@"; $(HOST_CC) -std=gnu11 -g -O1 -Wall -Wextra -fsanitize=address,undefined -DDCORD_PS4 -Isrc -Ips4/prx -I$(X264)/include -I$(CJSON) -I$(MBED)/include -o $@ $(filter %.c,$^) $(X264)/lib/libx264.a
 # The sound of Go Live, from a sound service that writes as the console's does (it takes half a minute, six cases at once: 8 s).
-$(B)/sound_measure_test: MEASURE := -DSOUND_MEASURE # as in the test app
-$(B)/sound_test $(B)/sound_measure_test: ps4/tests/sound.c ps4/prx/sound.c ps4/prx/sound.h ps4/prx/sound_measure.h $(filter $(B)/core/$(OPUS)/%,$(CORE_OBJ))
-	@echo "LD $@"; $(HOST_CC) -std=gnu11 -g -O2 -Wall -Wextra -fsanitize=address,undefined $(MEASURE) -DDCORD_PS4 -Isrc -Ips4/prx -I$(OPUS)/include -I$(CJSON) -I$(MBED)/include -o $@ $(filter %.c %.o,$^)
+$(B)/sound_test: ps4/tests/sound.c ps4/prx/sound.c ps4/prx/sound.h $(filter $(B)/core/$(OPUS)/%,$(CORE_OBJ))
+	@echo "LD $@"; $(HOST_CC) -std=gnu11 -g -O2 -Wall -Wextra -fsanitize=address,undefined -DDCORD_PS4 -Isrc -Ips4/prx -I$(OPUS)/include -I$(CJSON) -I$(MBED)/include -o $@ $(filter %.c %.o,$^)
 .PHONY: share-test
 share-test: $(B)/share_test
 	$(B)/share_test build/share
@@ -283,7 +282,7 @@ $(B)/core_link_test: ps4/tests/core_link.c ps4/ui/core_link.c ps4/ui/core_key.c
 	@mkdir -p $(@D)
 	@echo "LD $@"; $(HOST_CC) -g -Wall -Wextra -fsanitize=address -Isrc -Ips4/ui -I$(MBED)/include -I$(CJSON) -o $@ $< ps4/ui/core_key.c -lz
 TESTS := app_link $(addsuffix _test,app_main big_account changes codec core_link dave files film fonts golive goodbye heap http_keep ingame inside json_trim kept leave lists login look markdown member_list members mic mixer ogg_opus once realloc \
-	recall resident resume roots rtp_in share small sound sound_measure start stream_view video_dec voice_note watch clip) scroll
+	recall resident resume roots rtp_in share small sound start stream_view video_dec voice_note watch clip) scroll
 .PHONY: tests
 tests: $(TESTS:%=$(B)/%) $(B)/bench build/usage/talk.ogg $(B)/clips/ready $(B)/movie.h264 $(B)/streams/sps.txt
 $(B)/fonts_test: $(B)/ps4/tests/fonts.cpp.o $(addprefix $(B)/,app/src/app/text_engine.cpp.o app/src/core/save_file.cpp.o $(HB)/harfbuzz.cc.o) \

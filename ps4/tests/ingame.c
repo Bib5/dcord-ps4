@@ -32,7 +32,8 @@ char *(*app_core_system)(void);
 int app_core_told(void) { return -1; }
 int app_core_asleep(void) { return sleeping; }
 void app_core_wake(void) { wakes++; sleeping = 0; }
-static _Atomic int rests, made_room;
+static _Atomic int rests, made_room, moves;
+void bc_call_moved(void) { moves++; }
 void app_core_leave(int told) { (void)told; made_room++; }
 void app_core_rest(void) { rests++; sleeping = 1; }
 int app_user_enter(const char *a, const char *b) { (void)a, (void)b; return 0; }
@@ -377,6 +378,7 @@ static void check(void)
     stop = 1;
     pthread_join(t, NULL);
     assert(stopped && leaves == 1);
+    assert(moves >= 4 && moves % 2 == 0); // into a game and out of it, each time
     exit(0);
 }
 

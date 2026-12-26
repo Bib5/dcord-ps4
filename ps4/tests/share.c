@@ -28,6 +28,7 @@ void sound_start(void (*to)(const uint8_t *, size_t)) { assert(to && !sound_on),
 void sound_stop(void) { sound_on = 0; }
 int sound_state(void) { return sound_on; }
 void sound_call(const int16_t *stereo, int frames) { (void)stereo, (void)frames; }
+void sound_moved(void) {}
 int chat_nitro_streams(void) { return nitro; }
 void stream_stop(void) { stopped++; }
 int64_t tls_now_ms(void)
@@ -90,8 +91,10 @@ static void *plugin(void *raw) // writes the pictures it sent to `raw`, for the 
     int fd = -1, n = 0;
     share_head h = {0};
     uint32_t beat = 0;
-    while (plugin_on) {
-        usleep(33333);
+    for (int64_t next = tls_now_ms(); plugin_on;) {
+        const int64_t left = (next += 33) - tls_now_ms();
+        if (left > 12) usleep((useconds_t)(left - 12) * 1000); // on battery the Mac makes each sleep up to 10 ms longer
+        while (tls_now_ms() < next) {}
         if (fd < 0 && (fd = open(file, O_RDWR)) < 0) continue;
         if (pread(fd, &h, offsetof(share_head, seq), 0) != (ssize_t)offsetof(share_head, seq) || !h.rate) continue;
         if (h.beat == beat && !n) continue; // is anyone there?

@@ -329,6 +329,7 @@ static void sound_out(const uint8_t *opus, size_t n)
 }
 int bc_sound(void) { return sound_state(); }
 void bc_call_audio(const int16_t *stereo, int frames) { sound_call(stereo, frames); }
+void bc_call_moved(void) { sound_moved(); }
 
 static void *share_main(void *way)
 {

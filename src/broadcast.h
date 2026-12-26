@@ -34,6 +34,7 @@ void bc_profile(int *w, int *h, int *fps); // the picture's size and rate (prefs
 const char *bc_seen(int *fps, int *kbps);
 int bc_sound(void); // the console's sound goes out too: 0 no, 1 yes, 2 the console does not give it, 3 viewers would hear themselves in it
 void bc_call_audio(const int16_t *stereo, int frames); // what the call plays, 48 kHz: that is how one knows
+void bc_call_moved(void); // it plays somewhere else from now on: in a game, or in the app again
 const char *bc_state(void); // "off", "starting", "live" or "error"
 // Thread-local snapshot, valid until this thread calls bc_error() again.
 const char *bc_error(void); // why it stopped or could not start; "" when none

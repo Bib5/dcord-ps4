@@ -5,6 +5,7 @@
 #include <opus.h>
 #include <pthread.h>
 #include <stdatomic.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -40,6 +41,12 @@ static int ring_open(ring *r, int which)
     r->read = ring_end(r);
     return 0;
 }
+static int ring_waiting(ring *r) // how many frames are new
+{
+    const uint32_t end = ring_end(r);
+    if (!end || !r->read) return r->read = end, 0;
+    return (int)((end >= r->read ? end - r->read : end - HEAD + SOUND_SIZE - r->read) / PAIR);
+}
 // Up to `most` new frames of left and right, as floats. The writer is 170 ms ahead of what it overwrites.
 static int ring_read(ring *r, float *out, int most)
 {
@@ -53,6 +60,23 @@ static int ring_read(ring *r, float *out, int most)
     return n;
 }
 
+// How many frames further a is written than b: they are written one after the other, and we may look in between.
+static int ring_ahead(const ring *a, const ring *b)
+{
+    enum { ALL = (SOUND_SIZE - HEAD) / PAIR };
+    const uint32_t x = ring_end(a), y = ring_end(b);
+    if (!x || !y) return -ALL;
+    const int d = ((int)x - (int)y) / PAIR;
+    return d > ALL / 2 ? d - ALL : d < -ALL / 2 ? d + ALL : d;
+}
+static void ring_at(const ring *r, uint32_t from, float *out, int n) // n frames from that place on, whatever the head says
+{
+    for (int i = 0; i < n; i++) {
+        memcpy(out + 2 * i, r->at + from, PAIR);
+        if ((from += PAIR) == SOUND_SIZE) from = HEAD;
+    }
+}
+
 // ---- is the call in it?
 // Both at 4 kHz, mono: enough to know a voice again. The call's as it left us, on a clock; what the console plays comes
 // a little later, by no more than LAG. How alike they are at the best delay is 1 for the same sound and near 0 for others;
@@ -60,22 +84,19 @@ static int ring_read(ring *r, float *out, int most)
 enum { LOW = 4000, DIV = RATE / LOW, WINDOW = LOW, LAG = LOW / 2, PAST = WINDOW + LAG + LOW, EVERY_MS = 1500 };
 static const float ALIKE = 0.12f;
 static struct { float at[PAST]; int64_t end; float sum; int n; } call; // end: number of the sample after the newest
+static _Atomic int64_t spoke_at; // when the call was last loud enough to be heard again
+enum { HEARD_AGAIN = 32768 / 100 };
 static pthread_mutex_t call_lock = PTHREAD_MUTEX_INITIALIZER;
 static atomic_int state;
 
-#ifdef DCORD_TEST
-#define SOUND_MEASURE
-#endif
-#ifdef SOUND_MEASURE
-#include "sound_measure.h"
-#endif
-
 void sound_call(const int16_t *stereo, int frames)
 {
-#ifdef SOUND_MEASURE
-    measure_call(stereo, frames);
-#endif
     if (atomic_load(&state) != SOUND_ON) return;
+    for (int i = 0; i < 2 * frames; i++)
+        if (stereo[i] > HEARD_AGAIN || stereo[i] < -HEARD_AGAIN) {
+            atomic_store(&spoke_at, tls_now_ms());
+            break;
+        }
     pthread_mutex_lock(&call_lock);
     const int64_t now = tls_now_ms() * LOW / 1000;
     if (now - call.end > LOW / 5 || call.end - now > LOW / 5) { // it had stopped: silence up to here
@@ -101,7 +122,7 @@ static void hear(heard *h, const float *stereo, int frames)
         if (h->filled < WINDOW) h->filled++;
     }
 }
-// 0..1, or -1 when there is nothing to compare: nobody speaks, or nothing plays. h->times: how often in a row it was there.
+// 0..1, or -1 when there is nothing to compare: nobody speaks. h->times: how often in a row it was there.
 static float alike(heard *h)
 {
     static float past[WINDOW + LAG], now[WINDOW]; // one thread asks
@@ -115,6 +136,10 @@ static float alike(heard *h)
         past[i] = k < call.end && k >= call.end - PAST && k >= 0 ? call.at[k % PAST] : 0;
     }
     pthread_mutex_unlock(&call_lock);
+    // What was said this long ago has been played by now, whatever the delay: without that a 0 would mean nothing.
+    double said = 0;
+    for (int i = LAG; i < WINDOW; i++) said += (double)past[i] * past[i];
+    if (said < 1e-5 * (WINDOW - LAG)) return h->times = 0, -1;
     float best = 0;
     int where = 0;
     for (int i = 0; i < WINDOW; i++) power += (double)past[i] * past[i];
@@ -129,13 +154,18 @@ static float alike(heard *h)
         if (d == LAG) break;
         power += (double)past[d + WINDOW] * past[d + WINDOW] - (double)past[d] * past[d];
     }
-    if (best <= 0) return -1;
     const int again = best > ALIKE && h->times;
     h->times = best <= ALIKE ? 0 : again ? h->times + 1 : 1, h->delay = where;
     return best;
 }
 
 // ---- the thread
+
+// What only "full" has: how often in a row someone spoke and it was not there. From SURE on that is known.
+enum { SURE = 4, SPOKEN_MS = 1000 * LAG / LOW + 200 };
+static const float NOTICED = 0.2f; // no game is in it, so the call would be there almost alone
+static atomic_int absent;
+void sound_moved(void) { atomic_store(&absent, 0); }
 
 static pthread_t thread;
 static atomic_int running;
@@ -144,13 +174,10 @@ static void (*give)(const uint8_t *, size_t);
 static void *sound_main(void *unused)
 {
     (void)unused;
-    static heard with, all; // "restrict", which is sent, and "full", to know that a call would be recognised
-    memset(&with, 0, sizeof with), memset(&all, 0, sizeof all);
+    static heard with, more; // "restrict", and what "full" has more
+    memset(&with, 0, sizeof with), memset(&more, 0, sizeof more);
     ring sent = {0}, full = {0};
-#ifdef SOUND_MEASURE
-    ring aux = {0};
-#endif
-    int err = 0, waiting = 0, compared = 0;
+    int err = 0, waiting = 0, added = 0; // added: whether the last frame had what "full" has more
     OpusEncoder *const opus = opus_encoder_create(RATE, 2, OPUS_APPLICATION_AUDIO, &err);
     if (!opus) {
         LOG("sound: no encoder (%d)", err);
@@ -159,9 +186,10 @@ static void *sound_main(void *unused)
     }
     opus_encoder_ctl(opus, OPUS_SET_BITRATE(128000));
     opus_encoder_ctl(opus, OPUS_SET_COMPLEXITY(4));
-    float pcm[2 * FRAME], quiet = 1, loudest = 0;
+    float pcm[2 * FRAME], extra[2 * FRAME] = {0}, quiet = 1, loudest = 0, loudest_more = 0;
     unsigned frames = 0, packets = 0;
-    int64_t new_at = 0, asked_at = tls_now_ms(), told_at = asked_at, silent_since = 0;
+    int64_t new_at = 0, asked_at = tls_now_ms(), asked_more = asked_at, told_at = asked_at, silent_since = 0;
+    atomic_store(&absent, 0);
     while (atomic_load(&running)) {
         const int64_t now = tls_now_ms();
         if (!sent.at || now - new_at > STALLED_MS) { // at first, and when the service began anew (after rest mode)
@@ -171,42 +199,40 @@ static void *sound_main(void *unused)
                 if (first && !new_at) LOG("sound: the console does not give it");
                 atomic_store(&state, SOUND_NONE);
                 new_at = now;
-                for (int i = 0; i < 100 && atomic_load(&running); i++) usleep(20000);
+                while (atomic_load(&running) && tls_now_ms() - now < 2000) usleep(20000);
                 continue;
             }
-            if (compared < 10) ring_open(&full, SOUND_FULL); // without it nothing is lost
-#ifdef SOUND_MEASURE
-            compared = 0, ring_close(&aux);
-            if (ring_open(&aux, SOUND_AUX) == 0 && full.at && aux.read && full.read) aux.read = full.read = sent.read; // written together
-#endif
+            // Both are written together, so the same place in them is the same moment. Without "full", or if that is not so
+            // here, only what the menus play is missing.
+            if (ring_open(&full, SOUND_FULL) == 0 && abs(ring_ahead(&full, &sent)) > RATE / 100) ring_close(&full);
+            memset(extra, 0, sizeof extra);
             if (first) LOG("sound: the console's mix%s", full.at ? "" : ", \"restrict\" only");
             if (atomic_load(&state) != SOUND_ECHO) atomic_store(&state, SOUND_ON);
             new_at = now;
         }
-        for (float more[2 * FRAME];;) {
-            const int n = full.at ? ring_read(&full, more, FRAME) : 0;
-            if (!n) break;
-            hear(&all, more, n);
-#ifdef SOUND_MEASURE
-            measure_ring(1, more, n);
-#endif
-        }
-#ifdef SOUND_MEASURE
-        for (float more[2 * FRAME];;) {
-            const int n = aux.at ? ring_read(&aux, more, FRAME) : 0;
-            if (!n) break;
-            measure_ring(2, more, n);
-        }
-#endif
         for (;;) {
-            const int n = ring_read(&sent, pcm + 2 * waiting, FRAME - waiting);
+            int n = FRAME - waiting;
+            if (full.at) { // no more than both have
+                const int both = ring_waiting(&sent) + ring_ahead(&full, &sent);
+                n = both < 0 ? 0 : both < n ? both : n;
+            }
+            const uint32_t from = sent.read;
+            n = ring_read(&sent, pcm + 2 * waiting, n);
+            if (full.at) {
+                ring_at(&full, from, extra + 2 * waiting, n);
+                for (int i = 2 * waiting; i < 2 * (waiting + n); i++) extra[i] -= pcm[i];
+            }
             if (n) new_at = now;
-#ifdef SOUND_MEASURE
-            measure_ring(0, pcm + 2 * waiting, n);
-#endif
             if ((waiting += n) < FRAME) break;
             waiting = 0, frames++;
-            hear(&with, pcm, FRAME);
+            hear(&with, pcm, FRAME), hear(&more, extra, FRAME);
+            const int add = full.at && (atomic_load(&absent) >= SURE || now - atomic_load(&spoke_at) > SPOKEN_MS);
+            for (int i = 0; i < FRAME && (add || added); i++) { // in and out over one frame, not with a click
+                const float much = add == added ? 1 : (float)(add ? i : FRAME - i) / FRAME;
+                for (int k = 2 * i; k < 2 * i + 2; k++) pcm[k] += much * extra[k];
+            }
+            added = add;
+            for (int i = 0; i < 2 * FRAME; i++) loudest_more = fmaxf(loudest_more, fabsf(extra[i]));
             quiet = 0;
             for (int i = 0; i < 2 * FRAME; i++) quiet = fmaxf(quiet, fabsf(pcm[i]));
             loudest = fmaxf(loudest, quiet);
@@ -219,34 +245,30 @@ static void *sound_main(void *unused)
             const int size = opus_encode(opus, whole, FRAME, packet, sizeof packet);
             if (size > 0) give(packet, (size_t)size), packets++;
         }
-#ifdef SOUND_MEASURE
-        measure(now);
-#endif
+        if (full.at && now - asked_more >= EVERY_MS / 3) {
+            asked_more = now;
+            const float in = alike(&more);
+            const int known = atomic_load(&absent);
+            if (in > NOTICED && known) LOG("sound: the call is in what only \"full\" has: %.2f (%d ms)%s", in, more.delay * 1000 / LOW, known >= SURE ? "; from now on that waits while someone speaks" : "");
+            if (in > NOTICED) atomic_store(&absent, 0);
+            else if (in >= 0 && in <= ALIKE && known < SURE && atomic_fetch_add(&absent, 1) + 1 == SURE) LOG("sound: the call is not in what only \"full\" has: that goes out also while someone speaks");
+        }
         if (now - asked_at >= EVERY_MS) {
             asked_at = now;
-            const float in = alike(&with), in_all = full.at ? alike(&all) : -1;
-            if (in >= 0 || in_all >= 0) {
-                if (compared < 10 || with.times)
-                    LOG("sound: the call in what viewers hear: %.2f (%d ms, %d in a row); in all that plays: %.2f (%d ms, %d in a row)", in, with.delay * 1000 / LOW, with.times, in_all, all.delay * 1000 / LOW, all.times);
-#ifndef SOUND_MEASURE
-                if (++compared == 10) ring_close(&full); // known by now
-#endif
-            }
+            const float in = alike(&with);
+            if (with.times) LOG("sound: the call in what viewers hear: %.2f (%d ms, %d in a row)", in, with.delay * 1000 / LOW, with.times);
             if (with.times == 3 && atomic_load(&state) == SOUND_ON) {
                 LOG("sound: viewers would hear themselves, so no more of it");
                 atomic_store(&state, SOUND_ECHO);
             }
         }
         if (now - told_at >= 5000) {
-            LOG("sound: %u frames in 5 s, %u sent, loudest %.3f", frames, packets, loudest);
-            told_at = now, frames = packets = 0, loudest = 0;
+            LOG("sound: %u frames in 5 s, %u sent, loudest %.3f, of that only in \"full\" %.3f", frames, packets, loudest, loudest_more);
+            told_at = now, frames = packets = 0, loudest = loudest_more = 0;
         }
         usleep(PERIOD_MS * 1000);
     }
     ring_close(&sent), ring_close(&full);
-#ifdef SOUND_MEASURE
-    ring_close(&aux), measure_end();
-#endif
     opus_encoder_destroy(opus);
     return NULL;
 }
@@ -275,7 +297,7 @@ int sound_state(void) { return atomic_load(&state); }
 #include <sys/mman.h>
 const void *sound_memory(int which)
 {
-    const char *const name = which == SOUND_FULL ? "/shm_acap.full" : which == SOUND_AUX ? "/shm_acap.aux" : "/shm_acap.restrict";
+    const char *const name = which == SOUND_FULL ? "/shm_acap.full" : "/shm_acap.restrict";
     const int fd = shm_open(name, O_RDONLY, 0);
     if (fd < 0) {
         LOG("sound: %s: %d", name, errno);

@@ -40,7 +40,7 @@ void log_printf(const char *f, ...)
 enum { RATE = 48000, PERIOD = 256, DELAY = RATE * 130 / 1000, SECONDS = 9, CALL = 960 };
 typedef struct { uint32_t size, next, time, end; } head;
 enum { SIZE = 0x10000, IN_BLOCKS = 0xf010 };
-static char *restrict_memory, *full_memory, *aux_memory;
+static char *restrict_memory, *full_memory;
 static char *memory_with_an_end(void)
 {
     char *const p = mmap(NULL, 2 * SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
@@ -49,14 +49,16 @@ static char *memory_with_an_end(void)
 }
 static int full_size = SIZE;
 static atomic_int nonsense; // the head says anything at all
-static float game[SECONDS * RATE * 2], voice[SECONDS * RATE]; // what is played, and who speaks (from second 1 to 5)
+static int full_later; // us between the two rings' writing
+static float game[SECONDS * RATE * 2], voice[SECONDS * RATE]; // what is played, and who speaks (from second 1 on)
+static float voice_to = 5;
 static atomic_int serving, absent, stuck, opened;
 static int game_plays, voice_restricted;
 
 const void *sound_memory(int which)
 {
     opened++;
-    return absent ? NULL : which == SOUND_FULL ? full_memory : which == SOUND_AUX ? aux_memory : restrict_memory;
+    return absent ? NULL : which == SOUND_FULL ? full_memory : restrict_memory;
 }
 void sound_give_back(const void *p) { assert(p), opened--; }
 
@@ -70,7 +72,7 @@ static void compose(void)
         low += (next_noise(&a) - low) * 0.05f; // engines and three notes, louder than the voice
         game[2 * i] = 0.35f * low + 0.10f * sinf(2 * (float)M_PI * 220 * t) + 0.06f * sinf(2 * (float)M_PI * 330 * t + sinf(3 * t));
         game[2 * i + 1] = 0.35f * low + 0.10f * sinf(2 * (float)M_PI * 277 * t);
-        const float open = t > 1 && t < 5 ? fmaxf(0, sinf(2 * (float)M_PI * 3.1f * t)) : 0; // syllables
+        const float open = t > 1 && t < voice_to ? fmaxf(0, sinf(2 * (float)M_PI * 3.1f * t)) : 0; // syllables
         pitch += (110 + 30 * sinf(5 * t)) / RATE, breath += (next_noise(&b) - breath) * 0.2f;
         float sum = 0;
         for (int k = 1; k < 12; k++) sum += sinf(2 * (float)M_PI * pitch * (float)k) / (float)k;
@@ -83,6 +85,7 @@ static float at(int i, int side, int with_voice)
     if (with_voice && i >= DELAY && i - DELAY < SECONDS * RATE) v += voice[i - DELAY] * 0.8f;
     return v;
 }
+static atomic_int call_on_tv = 1; // without a headset: then it is in "full"
 static int menu_sounds; // the console's own, only in "full": a tick of 40 ms twice a second
 static float menu(int i) { return menu_sounds && i % (RATE / 2) < RATE / 25 ? 0.05f * sinf(2 * (float)M_PI * 900 * (float)i / RATE) : 0; }
 static void put_end(char *memory, uint32_t end)
@@ -94,7 +97,6 @@ static void *service(void *unused)
     (void)unused;
     head *const r = (head *)(void *)restrict_memory, *const f = (head *)(void *)full_memory;
     *r = (head){SIZE, 16, 0, 16}, *f = (head){(uint32_t)full_size, 16, 0, 16};
-    memcpy(aux_memory, r, sizeof *r); // nothing ever plays there
     const int64_t from = tls_now_ms();
     uint32_t re = 16, fe = 16;
     for (uint32_t seed = 5; nonsense && serving; usleep(200)) {
@@ -114,10 +116,11 @@ static void *service(void *unused)
         }
         r->next = re, put_end(restrict_memory, re);
         for (int k = 0; k < PERIOD && full_size == SIZE; k++) {
-            const float v[2] = {at(i + k, 0, 1) + menu(i + k), at(i + k, 1, 1) + menu(i + k)};
+            const float v[2] = {at(i + k, 0, call_on_tv) + menu(i + k), at(i + k, 1, call_on_tv) + menu(i + k)};
             memcpy(full_memory + fe, v, 8);
             if ((fe += 8) == SIZE) fe = 16;
         }
+        if (full_later) usleep((useconds_t)full_later);
         if (full_size == SIZE) {
             f->next = fe, put_end(full_memory, fe);
             continue;
@@ -148,10 +151,24 @@ static void *caller(void *unused) // the mixer of the call: 20 ms each, also whi
 static float heard[SECONDS * RATE * 2];
 static int heard_frames, packets, largest;
 static OpusDecoder *decoder;
+static int64_t begun;
+static int when[SECONDS * 100 + 100]; // each packet: how many ms after the start,
+static float tick[SECONDS * 100 + 100], other[SECONDS * 100 + 100]; // how loud the menu's 900 Hz are in it (1: as made), and all the rest
+static float most(const float *of, int from, int to)
+{
+    float v = 0;
+    for (int i = 0; i < packets; i++)
+        if (when[i] >= from && when[i] < to) v = fmaxf(v, of[i]);
+    return v;
+}
 static void take(const uint8_t *opus, size_t n)
 {
     int16_t pcm[2 * 480];
-    assert(opus_decode(decoder, opus, (opus_int32)n, pcm, 480, 0) == 480);
+    assert(opus_decode(decoder, opus, (opus_int32)n, pcm, 480, 0) == 480 && packets < SECONDS * 100 + 100);
+    float c = 0, s = 0, rest = 0;
+    for (int i = 0; i < 480; i++) c += pcm[2 * i] / 32768.0f * cosf(2 * (float)M_PI * 9 * (float)i / 480) / 240, s += pcm[2 * i] / 32768.0f * sinf(2 * (float)M_PI * 9 * (float)i / 480) / 240;
+    for (int i = 0; i < 480; i++) rest += powf(pcm[2 * i] / 32768.0f - c * cosf(2 * (float)M_PI * 9 * (float)i / 480) - s * sinf(2 * (float)M_PI * 9 * (float)i / 480), 2) / 480;
+    when[packets] = (int)(tls_now_ms() - begun), tick[packets] = sqrtf(c * c + s * s) / 0.05f, other[packets] = sqrtf(rest);
     for (int i = 0; i < 2 * 480 && heard_frames + 480 <= SECONDS * RATE; i++) heard[2 * heard_frames + i] = pcm[i] / 32768.0f;
     if (heard_frames + 480 <= SECONDS * RATE) heard_frames += 480;
     packets++, largest = (int)n > largest ? (int)n : largest;
@@ -179,7 +196,7 @@ static void begin(int plays, int restricted)
 {
     int err;
     decoder = opus_decoder_create(RATE, 2, &err);
-    game_plays = plays, voice_restricted = restricted, serving = 1;
+    game_plays = plays, voice_restricted = restricted, serving = 1, begun = tls_now_ms();
     compose();
     static pthread_t a, b;
     pthread_create(&a, NULL, service, NULL), pthread_create(&b, NULL, caller, NULL);
@@ -194,7 +211,7 @@ static void game_and_voices(void)
     const double g = like(game, SECONDS * RATE, 2), v = like(voice, SECONDS * RATE, 1);
     printf("     %d packets in 6.3 s, at most %d bytes; of the game in them %.3f, of the voices %.3f\n%s", sent, largest, g, v, said);
     check("viewers hear the game, all of it, and not themselves", state == SOUND_ON && sent > 600 && sent < 640 && g > 0.95 && v < 0.1);
-    check("a call would have been noticed: it is in what the user hears", strstr(said, "ms, 2 in a row)") && !strstr(said, "ms, 1 in a row); in all"));
+    check("and the voices in \"full\" are not taken for the console's own sounds", !strstr(said, "the call is not in"));
     check("the memory is given back", opened == 0 && sound_state() == SOUND_OFF);
 }
 static void echo(void)
@@ -249,39 +266,62 @@ static void any_head(int how)
     sound_stop();
     check(how == 1 ? "a head that points between frames or a little outside: nothing is read there" : "a head that points anywhere: the same", 1);
 }
-#ifdef SOUND_MEASURE
-static void measured(int plays)
+static void menu_and_headset(void) // someone speaks from second 1 to 8, and only the headset plays it
 {
-    menu_sounds = 1, begin(plays, 1), usleep(5700000);
+    call_on_tv = 0, menu_sounds = 1, voice_to = 8, begin(0, 1), usleep(7600000);
     sound_stop();
-    double alike = 0, times = 0, left = 0, filtered = 0, before = 0, then = 0;
-    int off = -1, late = 0;
-    long long place;
-    const char *a = strstr(said, "measure: \"restrict\" in"), *b = strstr(said, "measure: the call in \"full\"");
-    printf("%s", said);
-    if (plays) {
-        const int n = a ? sscanf(a, "measure: \"restrict\" in \"full\": alike %lf, %d frames off, times %lf", &alike, &off, &times) : 0;
-        check("the game is in both rings at the same place, but for a period that came between the two looks", n == 3 && off % PERIOD == 0 && abs(off) <= 2 * PERIOD && fabs(times - 1) < 0.02);
-    }
-    const int n = b ? sscanf(b, "measure: the call in \"full\" without \"restrict\": alike %lf, %d ms later (place %lld), times %lf, %lf dB left, %lf with a filter; loudest %lf, then %lf",
-                             &alike, &late, &place, &times, &left, &filtered, &before, &then) : 0;
-    check("the call is found, as loud as it is, and taken out: the menu's sounds are left", n == 8 && fabs(times - 0.8) < 0.02 && before > 0.1 && then > 0.045 && then < 0.055);
-    check("it is not in \"restrict\"", !strstr(said, "the call in \"restrict\": alike 0.9") && !strstr(said, "the call in \"aux\""));
+    printf("     menu, headset: ticks %.2f before the voices, %.2f at first, %.2f later\n%s", most(tick, 0, 950), most(tick, 1200, 2400), most(tick, 5000, 7600), said);
+    check("the sounds of the console's menu go out at once", most(tick, 0, 950) > 0.8);
+    check("while someone speaks they wait until it is known that the voices are not among them", most(tick, 1200, 2400) < 0.1 && most(tick, 5000, 7600) > 0.8);
 }
-static void measured_in_a_game(void) { measured(1); }
-static void measured_in_the_menu(void) { measured(0); }
-#endif
+static void menu_and_tv(void) // the same without a headset: the voices are in "full"
+{
+    call_on_tv = 1, menu_sounds = 1, voice_to = 8, begin(0, 1), usleep(7600000);
+    sound_stop();
+    printf("     menu, television: ticks %.2f before the voices; other sounds %.4f\n%s", most(tick, 0, 950), most(other, 1100, 7600), said);
+    check("without a headset they go out while nobody speaks", most(tick, 0, 950) > 0.8);
+    check("and nobody hears themselves", most(other, 1100, 7600) < 0.005 && !strstr(said, "the call is not in"));
+}
+static void game_and_menu(void) // the quick menu over a game that goes on, with a headset
+{
+    call_on_tv = 0, menu_sounds = 1, voice_to = 8, begin(1, 1), usleep(7600000);
+    const int sent = packets;
+    sound_stop();
+    const double g = like(game, SECONDS * RATE, 2), v = like(voice, SECONDS * RATE, 1);
+    printf("     menu over a game: of the game %.3f, of the voices %.3f; ticks %.2f\n", g, v, most(tick, 5000, 7600));
+    check("the menu over a game: both, and no voices", sent > 730 && g > 0.93 && v < 0.1 && most(tick, 5000, 7600) > 0.8 && strstr(said, "the call is not in"));
+}
+static void one_after_the_other(void) // we may look when only the first of the two rings has the new period
+{
+    call_on_tv = 0, full_later = 1500, begin(1, 1), usleep(5800000);
+    const int sent = packets;
+    sound_stop();
+    check("the second ring a little later: nothing old is taken for new", sent > 540 && strstr(said, "of that only in \"full\" 0.000"));
+}
+static void headset_out(void) // it is pulled out while someone speaks
+{
+    call_on_tv = 0, voice_to = 8, begin(0, 1), usleep(5200000);
+    const int known = !!strstr(said, "the call is not in");
+    call_on_tv = 1, usleep(2400000);
+    sound_stop();
+    printf("     headset out at 5.2 s: voices %.4f before, %.4f after 6.4 s\n%s", most(other, 0, 5200), most(other, 6400, 7600), said);
+    check("a headset pulled out: the voices are noticed within a second", known && most(other, 0, 5200) < 0.005 && most(other, 6400, 7600) < 0.005);
+}
+static void moved(void) // the call goes on in a game: what was known does not count there
+{
+    call_on_tv = 0, voice_to = 8, begin(0, 1), usleep(5200000);
+    const int known = !!strstr(said, "the call is not in");
+    call_on_tv = 1, sound_moved(), usleep(2400000);
+    sound_stop();
+    check("the call moves into a game: nothing of it goes out at all", known && most(other, 0, 7600) < 0.005);
+}
 static void near(void) { any_head(1); }
 static void far(void) { any_head(2); }
 
 int main(void)
 {
-    restrict_memory = memory_with_an_end(), full_memory = memory_with_an_end(), aux_memory = memory_with_an_end();
-    static void (*const cases[])(void) = {game_and_voices, echo, echo_alone, silence, nothing, restarted, in_blocks, near, far,
-#ifdef SOUND_MEASURE
-        measured_in_a_game, measured_in_the_menu,
-#endif
-    };
+    restrict_memory = memory_with_an_end(), full_memory = memory_with_an_end();
+    static void (*const cases[])(void) = {game_and_voices, echo, echo_alone, silence, nothing, restarted, in_blocks, near, far, menu_and_headset, menu_and_tv, game_and_menu, one_after_the_other, headset_out, moved};
     int bad = 0, status;
     for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) // each in a process of its own, all at once
         if (!fork()) {

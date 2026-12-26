@@ -28,6 +28,7 @@
 #include <sys/time.h>
 #include <unistd.h>
 
+#include "broadcast.h"
 #include "app_core.h"
 #include "files.h"
 #include "../app_user.h"
@@ -236,7 +237,7 @@ static int on_frame(void *ctx, uint8_t type, uint8_t flags, const uint8_t *data,
 
 static void relay_close(void)
 {
-    if (relay_fd >= 0) close(relay_fd);
+    if (relay_fd >= 0) close(relay_fd), bc_call_moved();
     relay_fd = -1;
     mic_granted = 0;
     accum_pos = 0;
@@ -423,6 +424,7 @@ static void step(game_state *g, int64_t t)
     if (g->console.game && g->plugin > 0) {
         if (relay_fd < 0 && relay_open() == 0) {
             LOG("game: the call is heard in the game");
+            bc_call_moved();
             g->carrying = 1;
         }
     } else {
