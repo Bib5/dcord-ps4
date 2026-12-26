@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Go Live's sound (ps4/prx/sound.c) against a sound service that writes as the console's own does: periods of 256
-// frames, the ring "restrict" with one pair of channels, "full" with three in blocks. A game plays, someone speaks.
+// frames, two rings of one pair of channels. The service has another "full" too, with three pairs in blocks; which one
+// there is, the head's size says. Right after each ring nothing may be read. A game plays, someone speaks.
 #include <assert.h>
 #include <math.h>
 #include <opus.h>
@@ -10,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -37,18 +39,26 @@ void log_printf(const char *f, ...)
 // ---- the console
 enum { RATE = 48000, PERIOD = 256, DELAY = RATE * 130 / 1000, SECONDS = 9, CALL = 960 };
 typedef struct { uint32_t size, next, time, end; } head;
-static _Alignas(16) char restrict_memory[0x10000], full_memory[0x10000];
+enum { SIZE = 0x10000, IN_BLOCKS = 0xf010 };
+static char *restrict_memory, *full_memory;
+static char *memory_with_an_end(void)
+{
+    char *const p = mmap(NULL, 2 * SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    assert(p != MAP_FAILED && mprotect(p + SIZE, SIZE, PROT_NONE) == 0);
+    return p;
+}
+static int full_size = SIZE;
+static atomic_int nonsense; // the head says anything at all
 static float game[SECONDS * RATE * 2], voice[SECONDS * RATE]; // what is played, and who speaks (from second 1 to 5)
 static atomic_int serving, absent, stuck, opened;
 static int game_plays, voice_restricted;
 
-const void *sound_memory(int which, size_t size)
+const void *sound_memory(int which)
 {
-    assert(size == (which == SOUND_FULL ? 0xf010 : 0x10000));
     opened++;
     return absent ? NULL : which == SOUND_FULL ? full_memory : restrict_memory;
 }
-void sound_give_back(const void *p, size_t size) { assert(p && size), opened--; }
+void sound_give_back(const void *p) { assert(p), opened--; }
 
 static float next_noise(uint32_t *seed) { return (float)(*seed = *seed * 1664525 + 1013904223) / 2147483648.0f - 1; }
 static void compose(void)
@@ -81,9 +91,13 @@ static void *service(void *unused)
 {
     (void)unused;
     head *const r = (head *)(void *)restrict_memory, *const f = (head *)(void *)full_memory;
-    *r = (head){0x10000, 16, 0, 16}, *f = (head){0xf010, 16, 0, 16};
+    *r = (head){SIZE, 16, 0, 16}, *f = (head){(uint32_t)full_size, 16, 0, 16};
     const int64_t from = tls_now_ms();
     uint32_t re = 16, fe = 16;
+    for (uint32_t seed = 5; nonsense && serving; usleep(200)) {
+        next_noise(&seed), put_end(restrict_memory, seed % (nonsense == 1 ? 0x12000 : ~0u));
+        next_noise(&seed), put_end(full_memory, seed % (nonsense == 1 ? 0x12000 : ~0u));
+    }
     for (int i = 0; serving; i += PERIOD) {
         while (serving && (tls_now_ms() - from) * RATE / 1000 < i) usleep(1000);
         if (stuck) { // the service was started again: the ring begins anew
@@ -96,7 +110,16 @@ static void *service(void *unused)
             if ((re += 8) == 0x10000) re = 16;
         }
         r->next = re, put_end(restrict_memory, re);
-        if (fe + PERIOD * 24 > 0xf010) fe = 16;
+        for (int k = 0; k < PERIOD && full_size == SIZE; k++) {
+            const float v[2] = {at(i + k, 0, 1), at(i + k, 1, 1)};
+            memcpy(full_memory + fe, v, 8);
+            if ((fe += 8) == SIZE) fe = 16;
+        }
+        if (full_size == SIZE) {
+            f->next = fe, put_end(full_memory, fe);
+            continue;
+        }
+        if (fe + PERIOD * 24 > IN_BLOCKS) fe = 16;
         for (int k = 0; k < PERIOD; k++) {
             const float v[2] = {at(i + k, 0, 1), at(i + k, 1, 1)}, other[2] = {9, 9}; // the other pairs must not be taken
             memcpy(full_memory + fe + k * 8, v, 8), memcpy(full_memory + fe + 0x800 + k * 8, other, 8), memcpy(full_memory + fe + 0x1000 + k * 8, other, 8);
@@ -212,9 +235,25 @@ static void restarted(void)
     sound_stop();
 }
 
+static void in_blocks(void)
+{
+    full_size = IN_BLOCKS, begin(1, 1), usleep(4000000);
+    check("the console's other \"full\": the sound goes out all the same", sound_state() == SOUND_ON && packets > 350);
+    sound_stop();
+}
+static void any_head(int how)
+{
+    nonsense = how, begin(1, 1), usleep(1500000);
+    sound_stop();
+    check(how == 1 ? "a head that points between frames or a little outside: nothing is read there" : "a head that points anywhere: the same", 1);
+}
+static void near(void) { any_head(1); }
+static void far(void) { any_head(2); }
+
 int main(void)
 {
-    static void (*const cases[])(void) = {game_and_voices, echo, echo_alone, silence, nothing, restarted};
+    restrict_memory = memory_with_an_end(), full_memory = memory_with_an_end();
+    static void (*const cases[])(void) = {game_and_voices, echo, echo_alone, silence, nothing, restarted, in_blocks, near, far};
     int bad = 0, status;
     for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) // each in a process of its own, all at once
         if (!fork()) {

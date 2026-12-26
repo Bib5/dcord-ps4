@@ -11,42 +11,44 @@
 #include "log.h"
 #include "tls.h"
 
-enum { RATE = 48000, FRAME = 480, HEAD = 16, BLOCK = 256, PERIOD_MS = 10, STALLED_MS = 3000 };
-static const struct { const char *name; uint32_t size, frame; } kRings[] = {
-    [SOUND_RESTRICT] = {"restrict", 0x10000, 8}, // left, right, as floats
-    [SOUND_FULL] = {"full", 0xf010, 24},         // three such pairs, 256 of the first, 256 of the second...
-};
+enum { RATE = 48000, FRAME = 480, HEAD = 16, PAIR = 8, PERIOD_MS = 10, STALLED_MS = 3000 };
 typedef struct { uint32_t size, next, time, end; } head; // end: how far it is written, from the start of the memory
-typedef struct { const char *at; int which; uint32_t read; } ring;
+typedef struct { const char *at; uint32_t read; } ring; // read: where we are, 0 when that is not known
 
-static int ring_open(ring *r, int which)
+// The head is another process's: whatever it says, we stay in the memory. 0 when it says nothing we know.
+static uint32_t ring_end(const ring *r)
 {
-    r->which = which, r->at = sound_memory(which, kRings[which].size);
-    if (!r->at) return -1;
-    r->read = ((const volatile head *)(const void *)r->at)->end;
-    return 0;
+    const uint32_t end = ((const volatile head *)(const void *)r->at)->end;
+    return end == SOUND_SIZE ? HEAD : end >= HEAD && end < SOUND_SIZE && (end - HEAD) % PAIR == 0 ? end : 0;
 }
 static void ring_close(ring *r)
 {
-    if (r->at) sound_give_back(r->at, kRings[r->which].size);
+    if (r->at) sound_give_back(r->at);
     r->at = NULL;
 }
-// Up to `most` frames that are new, the first pair of channels. The writer is 170 ms (full: 53) ahead of what it overwrites.
+static int ring_open(ring *r, int which)
+{
+    if (!(r->at = sound_memory(which))) return -1;
+    // The service has a second "full", of 0xf010 with three pairs of channels in blocks. Taken for this one, or this
+    // one for that, we read past its end, and the console's process went down with us (26 Dec 2026).
+    const uint32_t size = ((const volatile head *)(const void *)r->at)->size;
+    if (size != SOUND_SIZE) {
+        LOG("sound: ring %d is of another kind, 0x%x", which, size);
+        ring_close(r);
+        return -1;
+    }
+    r->read = ring_end(r);
+    return 0;
+}
+// Up to `most` new frames of left and right, as floats. The writer is 170 ms ahead of what it overwrites.
 static int ring_read(ring *r, float *out, int most)
 {
-    const uint32_t size = kRings[r->which].size, frame = kRings[r->which].frame, end = ((const volatile head *)(const void *)r->at)->end;
-    if (end < HEAD || end > size || (end - HEAD) % frame || r->read < HEAD || r->read > size) {
-        r->read = end >= HEAD && end <= size ? end : HEAD;
-        return 0;
-    }
+    const uint32_t end = ring_end(r);
+    if (!end || !r->read) return r->read = end, 0;
     int n = 0;
-    while (n < most) {
-        if (r->read == size) r->read = HEAD;
-        if (r->read == (end == size ? HEAD : end)) break;
-        const uint32_t i = (r->read - HEAD) / frame;
-        const char *const from = r->which == SOUND_FULL ? r->at + HEAD + (i / BLOCK) * BLOCK * frame + i % BLOCK * 8 : r->at + r->read;
-        memcpy(out + 2 * n++, from, 8);
-        r->read += frame;
+    for (; n < most && r->read != end; n++) {
+        memcpy(out + 2 * n, r->at + r->read, PAIR);
+        if ((r->read += PAIR) == SOUND_SIZE) r->read = HEAD;
     }
     return n;
 }
@@ -233,17 +235,18 @@ int sound_state(void) { return atomic_load(&state); }
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/mman.h>
-const void *sound_memory(int which, size_t size)
+const void *sound_memory(int which)
 {
-    const int fd = shm_open(which == SOUND_FULL ? "/shm_acap.full" : "/shm_acap.restrict", O_RDONLY, 0);
+    const char *const name = which == SOUND_FULL ? "/shm_acap.full" : "/shm_acap.restrict";
+    const int fd = shm_open(name, O_RDONLY, 0);
     if (fd < 0) {
-        LOG("sound: %s: %d", kRings[which].name, errno);
+        LOG("sound: %s: %d", name, errno);
         return NULL;
     }
-    void *const p = mmap(NULL, size, PROT_READ, MAP_SHARED, fd, 0);
-    if (p == MAP_FAILED) LOG("sound: %s is not mapped: %d", kRings[which].name, errno);
+    void *const p = mmap(NULL, SOUND_SIZE, PROT_READ, MAP_SHARED, fd, 0);
+    if (p == MAP_FAILED) LOG("sound: %s is not mapped: %d", name, errno);
     close(fd);
     return p == MAP_FAILED ? NULL : p;
 }
-void sound_give_back(const void *p, size_t size) { munmap((void *)(uintptr_t)p, size); }
+void sound_give_back(const void *p) { munmap((void *)(uintptr_t)p, SOUND_SIZE); }
 #endif
