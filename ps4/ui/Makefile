@@ -260,7 +260,7 @@ $(B)/leave_test: ps4/tests/leave.c $(B)/leave/wrapped.dylib $(B)/leave/plain.dyl
 $(B)/core_link_test: ps4/tests/core_link.c ps4/ui/core_link.c ps4/ui/core_key.c
 	@mkdir -p $(@D)
 	@echo "LD $@"; $(HOST_CC) -g -Wall -Wextra -fsanitize=address -Isrc -Ips4/ui -I$(MBED)/include -I$(CJSON) -o $@ $< ps4/ui/core_key.c -lz
-TESTS := app_link $(addsuffix _test,app_main big_account changes codec core_link dave files film fonts goodbye heap http_keep ingame inside json_trim kept leave lists login look markdown member_list members mic mixer ogg_opus once \
+TESTS := app_link $(addsuffix _test,app_main big_account changes codec core_link dave files film fonts goodbye heap http_keep ingame inside json_trim kept leave lists login look malloc markdown member_list members mic mixer ogg_opus once \
 	recall resident resume roots rtp_in small start stream_view video_dec voice_note watch clip) scroll
 .PHONY: tests
 tests: $(TESTS:%=$(B)/%) $(B)/bench build/usage/talk.ogg $(B)/clips/ready $(B)/movie.h264 $(B)/streams/sps.txt
@@ -283,6 +283,11 @@ $(MOVIES)/still.webp: ps4/tests/make_webp.c $(PACK_OBJ)
 	$(MOVIES)/make_webp $(MOVIES)/small.webp.rgba 160 90 1 0 $@
 $(B)/lists_test: $(OBJ) $(B)/core/ps4/ui/core_key.c.o $(B)/ps4/tests/lists.cpp.o $(B)/app/host/platform_host.cpp.o $(MOVIES)/still.webp
 	@echo "LD $@"; $(HOST_CXX) -o $@ $(filter %.o,$^)
+# The very malloc of the app, taken out of OpenOrbis' libc.a (it runs through Rosetta).
+$(B)/malloc_test: ps4/tests/malloc.c $(HOME)/.local/openorbis/lib/libc.a
+	@mkdir -p $(B)/malloc; cd $(B)/malloc && $(LLVM)/llvm-ar x $(word 2,$^) malloc.lo expand_heap.lo __wait.lo libc.lo
+	@sed '/features.h/d' $(HOME)/.local/openorbis/include/elf.h > $(B)/malloc/elf.h
+	@echo "LD $@"; $(HOST_CC) -arch x86_64 -O1 -g -Wall -Wextra -I$(B)/malloc -o $@ $<
 $(B)/once_test: ps4/tests/once.cpp ps4/ui/once.cpp
 	@mkdir -p $(@D)
 	@echo "LD $@"; $(HOST_CXX) -std=c++20 -g -O1 -Wall -Wextra -o $@ $^
