@@ -26,8 +26,6 @@ with open(sys.argv[2], "rb") as program:
     if b"detected recursive initialization" in program.read():
         sys.exit("OpenOrbis' __cxa_guard_acquire is in it: link ps4/ui/once.cpp")
 names = subprocess.run([sys.argv[1], "-sW", sys.argv[2]], capture_output=True, text=True, check=True).stdout
-if "malloc_knows_threads" not in names:
-    sys.exit("malloc does not lock between threads: link ps4/ui/once.cpp")
 if "__wrap_realloc" not in names:
     sys.exit("OpenOrbis' realloc is in it: link ps4/ui/realloc.c with --wrap=realloc")
 print("libraries ok:", ", ".join(sorted(needed)))

@@ -112,7 +112,6 @@ Now now() { return {begun, over, in_a_call, unread_now}; }
 #endif
 
 extern "C" int sceNetInit(void);
-extern "C" int malloc_locks(); // once.cpp
 extern "C" int sceUserServiceInitialize(const void *params);
 extern "C" int sceUserServiceGetInitialUser(int *user);
 // Where an audio output goes (0 = nowhere) and its volume.
@@ -237,9 +236,6 @@ int main()
     app_core_files(as_owner);
 #endif
     sys::log("START app%s, loaded in %lld ms", DCORD_TAG, static_cast<long long>(loaded_us / 1000));
-#ifdef __ORBIS__
-    sys::log("memory: %s between threads", malloc_locks() ? "locked" : "NOT LOCKED"); // once.cpp
-#endif
     const std::string &assets = g_assets, data_root = DATA_ROOT "/ps4-discord-ui";
     static std::string program_file; // the thread that sends it reads the name later
     program_file = assets + "/ingame.z";

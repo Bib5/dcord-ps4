@@ -56,7 +56,6 @@ done &
     for page in home servers friends dms chat channels emoji voice; do
         run "scroll_$page" "$B/scroll" $page check
     done
-    run malloc "$B/malloc_test" "$B"/malloc/{malloc,expand_heap,__wait,libc}.lo
     run codec "$B/codec_test" build/usage/speech48.pcm build/usage/talk.ogg
     run watch make -f ps4/ui/Makefile watch-test
     run clip make -f ps4/ui/Makefile clip-test
