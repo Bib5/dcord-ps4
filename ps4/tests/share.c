@@ -20,8 +20,9 @@
 #include "broadcast.h"
 #include "stream.h"
 
-static int method, bitrate, stopped;
-int prefs_get(const char *key) { return strcmp(key, "golive_method") == 0 ? method : strcmp(key, "golive_bitrate") == 0 ? bitrate : 0; }
+static int method, bitrate, size, rate_asked, nitro, stopped;
+int prefs_get(const char *key) { return !strcmp(key, "golive_method") ? method : !strcmp(key, "golive_bitrate") ? bitrate : !strcmp(key, "golive_size") ? size : !strcmp(key, "golive_fps") ? rate_asked : 0; }
+int chat_nitro_streams(void) { return nitro; }
 void stream_stop(void) { stopped++; }
 int64_t tls_now_ms(void)
 {
@@ -45,11 +46,16 @@ void log_printf(const char *f, ...)
 
 // ---- where the pictures go
 static FILE *out;
-static int taken, keys;
+static int taken, keys, waiting_shown;
 static size_t taken_bytes;
 static void on_video(const uint8_t *au, size_t n, int key)
 {
     (void)key;
+    int fps, kbps;
+    if (bc_seen(&fps, &kbps)[0]) { // the words for no game
+        waiting_shown++;
+        return;
+    }
     for (size_t i = 0; i + 4 < n; i++) keys += au[i] == 0 && au[i + 1] == 0 && au[i + 2] == 1 && (au[i + 3] & 31) == 5 && (i == 0 || (au[i + 4] & 0x80)); // first slice of an IDR
     fwrite(au, 1, n, out);
     taken++, taken_bytes += n;
@@ -100,15 +106,27 @@ static void *plugin(void *raw) // writes the pictures it sent to `raw`, for the 
 }
 
 // ---- the console's encoder: gives the pictures of a file one after another
-static struct { int made, given, die_at, silent, refuse, closed, key_type; } fake;
-static int f_preset(int s, int p, int k, int m, void *c, void *r, void *t) { (void)r, (void)t; assert(s == 0 && p == 0 && k == 0x100 && m == 0); ((uint32_t *)c)[7] = 1280, ((uint32_t *)c)[9] = 720; return 0; }
+static struct { int made, given, die_at, silent, refuse, opened, closed, key_type, lines, fps, kbps; } fake;
+// The console draws the screen for the encoder only when asked, and not at once; without that the encoder waits 100 ms
+// for a picture and gives up (seen on the PS4, 26.12.2026: the first Go Live found it on, the later ones did not).
+static struct { int on, fps, lines, never, no60, asked; int64_t since; } screen;
+int venc_screen(int lines, int fps)
+{
+    if (!lines) return screen.on = 0;
+    assert(!screen.on), screen.asked++;
+    if (screen.never || (screen.no60 && fps > 30)) return (int)0x809a0082;
+    screen.on = 1, screen.lines = lines, screen.fps = fps, screen.since = tls_now_ms();
+    return 0;
+}
+static int f_preset(int s, int p, int k, int m, void *c, void *r, void *t) { (void)r, (void)t; assert(s == 0 && p == 0 && m == 0); fake.lines = k >> 8 == 1 ? 720 : k >> 8 == 3 ? 540 : 360, fake.fps = k & 1 ? 60 : 30; ((uint32_t *)c)[7] = (uint32_t)fake.lines * 16 / 9, ((uint32_t *)c)[9] = (uint32_t)fake.lines; return 0; }
 static int f_sizes(const void *c, uint64_t *a, uint64_t *b) { (void)c; *a = 1000, *b = 100000; return 0; }
-static int f_create(const void *c, void *x, void *memory, const uint32_t *size, void **e) { (void)c, (void)x; assert(memory && size[0] == 1280 && size[1] == 720); if (fake.refuse) return (int)0x80bf0001; *e = &fake; return 0; }
-static int f_start(void *e, const void *r) { assert(e && r); return 0; }
+static int f_create(const void *c, uint32_t *const *x, void *memory, const uint32_t *size, void **e) { (void)c; assert(memory && (int)size[1] == fake.lines && size[0] == size[1] * 16 / 9 && (fake.fps == 60 ? !x : x[0][0] == 1)); if (fake.refuse) return (int)0x80bf0001; *e = &fake, fake.opened++; return 0; }
+static int f_start(void *e, const uint32_t *r) { assert(e && r[6] == (uint32_t)fake.fps); return 0; }
 static int f_end(void *e) { assert(e == &fake); fake.closed++; return 0; }
 static int f_sync(void *e, uint32_t *n)
 {
     (void)e;
+    if (!screen.on || tls_now_ms() - screen.since < 150 || screen.lines != fake.lines || screen.fps != fake.fps) return usleep(100000), (int)0x80bf0001;
     usleep(10000);
     if (fake.silent) return (int)0x80bf0010;
     if (fake.die_at && fake.made >= fake.die_at) return (int)0x80bf0011;
@@ -125,7 +143,7 @@ static int f_get(void *e, uint64_t *u) // size, where
     u[0] = sizeof au, fake.given++;
     return 0;
 }
-static int f_bits(void *e, const uint32_t *b) { (void)e; assert(b[0] == 4000000 && b[1] == 8000000); return 0; }
+static int f_bits(void *e, const uint32_t *b) { (void)e; assert(b[1] == 2 * b[0]); fake.kbps = (int)b[0] / 1000; return 0; }
 static int f_type(void *e, const int32_t *t) { (void)e; fake.key_type = *t; return 0; }
 static int no_library;
 void *venc_symbol(const char *name)
@@ -163,6 +181,7 @@ int main(int argc, char **argv)
     assert(wait_for("live", 3000));
     usleep(1000000);
     const int before = keys;
+    assert(waiting_shown == 1); // until the first one came
     bc_request_keyframe();
     usleep(1000000);
     bc_profile(&w, &h, &fps);
@@ -192,6 +211,23 @@ int main(int argc, char **argv)
     bc_forget_error();
     assert(strcmp(bc_state(), "off") == 0 && !bc_error()[0]);
 
+    // 2b. No game on the screen: viewers read so, and the user too, until there is one.
+    say_instead = 0, waiting_shown = taken = 0;
+    int kbps;
+    assert(bc_start() == 0 && wait_for("live", 500));
+    usleep(1200000);
+    assert(waiting_shown >= 2 && waiting_shown <= 4 && !taken && strstr(bc_seen(&fps, &kbps), "Open a game"));
+    plugin_on = 1, raw = fopen("/dev/null", "wb");
+    pthread_create(&t, NULL, plugin, raw);
+    usleep(3000000);
+    assert(taken > 60 && !bc_seen(&fps, &kbps)[0] && fps >= 25 && fps <= 31 && kbps > 0);
+    printf("without a game: %d pictures of the words, then %d of the game, %d a second, %d kbit/s\n", waiting_shown, taken, fps, kbps);
+    plugin_on = 0, pthread_join(t, NULL), fclose(raw);
+    usleep(1800000);
+    assert(strstr(bc_seen(&fps, &kbps), "Open a game")); // and when it leaves
+    bc_stop();
+    assert(wait_for("off", 1000));
+
     // 3. The console's encoder: every picture goes out, a key one is asked for, and everything is given back.
     method = 0, taken = 0;
     assert(bc_start() == 0 && wait_for("live", 1000));
@@ -202,20 +238,50 @@ int main(int argc, char **argv)
     assert(wait_for("live", 1000));
     bc_stop();
     assert(wait_for("off", 1000));
-    printf("the PS4's encoder: %d pictures made, %d sent\n", fake.made, taken);
-    assert(taken >= 20 && taken == fake.given && fake.key_type == 2 && fake.closed == 4 && lent == 0);
+    printf("the PS4's encoder: %d pictures made, %d taken, %d sent; opened %d times, closed %d, output %s\n", fake.made, fake.given, taken, fake.opened, fake.closed / 2, screen.on ? "on" : "off");
+    assert(taken >= 20 && fake.given - taken <= 2 && /* one may come as it is stopped, twice */ fake.key_type == 2 && lent == 0 && !screen.on && fake.closed == 2 * fake.opened);
     bc_profile(&w, &h, &fps);
-    assert(w == 1280 && h == 720);
+    assert(w == 1280 && h == 720 && fps == 30 && fake.kbps == 4000); // Auto, without Nitro
+
+    // 3b. Sizes and rates, asked for or Auto; the other rate when the console does not give the first.
+    static const struct { int size, rate, nitro, no60, lines, fps, kbps; } cases[] = {
+        {0, 0, 1, 0, 720, 60, 6000}, {1, 1, 1, 0, 720, 30, 4000}, {2, 2, 0, 0, 540, 60, 3750}, {2, 1, 0, 0, 540, 30, 2500}, {3, 0, 0, 0, 360, 30, 1200}, {3, 2, 0, 0, 360, 60, 1800}, {0, 2, 0, 1, 720, 30, 4000}};
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        size = cases[i].size, rate_asked = cases[i].rate, nitro = cases[i].nitro, screen.no60 = cases[i].no60;
+        assert(bc_start() == 0 && wait_for("live", 5000));
+        bc_profile(&w, &h, &fps);
+        printf("size %d, rate %d, Nitro %d%s: %d x %d at %d, %d kbit/s\n", size, rate_asked, nitro, screen.no60 ? ", 60 refused" : "", w, h, fps, fake.kbps);
+        assert(h == cases[i].lines && w == h * 16 / 9 && fps == cases[i].fps && fake.kbps == cases[i].kbps);
+        bc_stop();
+        assert(wait_for("off", 1000) && !screen.on && lent == 0);
+    }
+    size = rate_asked = nitro = screen.no60 = 0;
+
+    // 3c. The output is taken away in the middle (a game that starts): asked for again, and the stream goes on.
+    assert(bc_start() == 0 && wait_for("live", 3000));
+    const int asked = screen.asked, had = taken;
+    screen.on = 0;
+    usleep(1000000);
+    assert(!strcmp(bc_state(), "live") && screen.asked > asked && taken > had + 20);
+    bc_stop();
+    assert(wait_for("off", 1000));
+
+    // 3d. The console never draws for us: said, after both rates.
+    screen.never = 1, stopped = 0;
+    assert(bc_start() == 0 && wait_for("error", 8000));
+    printf("refused: %s\n", bc_error());
+    assert(strstr(bc_error(), "gives no picture") && lent == 0);
+    screen.never = 0;
 
     // 4. It is not there, it refuses, it stops.
     no_library = 1;
-    assert(bc_start() == 0 && wait_for("error", 1000));
+    assert(bc_start() == 0 && wait_for("error", 8000));
     printf("refused: %s\n", bc_error());
     no_library = 0, fake.refuse = 1;
-    assert(bc_start() == 0 && wait_for("error", 1000));
+    assert(bc_start() == 0 && wait_for("error", 8000));
     printf("refused: %s\n", bc_error());
     fake.refuse = 0, fake.made = 0, fake.die_at = 6;
-    assert(bc_start() == 0 && wait_for("error", 1000));
+    assert(bc_start() == 0 && wait_for("error", 9000));
     printf("refused: %s\n", bc_error());
     assert(strstr(bc_error(), "stopped") && lent == 0);
     if (getenv("SAY")) fputs(said, stdout);

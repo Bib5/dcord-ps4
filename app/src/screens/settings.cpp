@@ -96,7 +96,9 @@ struct Row
 #ifdef DCORD_PS4
 // Prefs::golive_method (ps4/prx/share.c).
 constexpr const char *kShareWays[] = {"PS4 encoder", "Game picture"};
-constexpr const char *kShareHelp[] = {"Everything on the TV, at 720p. Experimental.", "Only the game, at 540p. Experimental."};
+constexpr const char *kShareHelp[] = {"Everything on the TV, up to 720p at 60 fps.", "Only the game, 540p at 30 fps. Experimental."};
+constexpr const char *kShareSizes[] = {"Auto", "720p", "540p", "360p"};
+constexpr const char *kShareRates[] = {"Auto", "30 fps", "60 fps"};
 #endif
 constexpr const char *kOverlayOpen[] = {"Hold Options", "Custom buttons"};
 // Prefs::golive_quality. Remote Play streams 1080p at most; Discord wants H.264.
@@ -328,10 +330,21 @@ std::vector<Row> build_rows(int section, const discord::Snapshot &s, const hui::
     }
     case 3: {
 #ifdef DCORD_PS4
-        return {
-            choice_row("Method", kShareHelp[std::clamp(s.prefs.golive_method, 0, 1)], "golive_method", kShareWays, s.prefs.golive_method),
-            bitrate_row(0, s.prefs.golive_bitrate),
-        };
+        const bool game = s.prefs.golive_method == 1; // it has one size and one rate
+        std::vector<Row> share = {choice_row("Method", kShareHelp[game], "golive_method", kShareWays, s.prefs.golive_method)};
+        if (!game)
+        {
+            Row size = choice_row("Resolution", "", "golive_size", kShareSizes, s.prefs.golive_size);
+            if (s.voice.broadcast == "live" && s.voice.broadcast_fps > 0)
+                size.desc = "Now " + std::to_string(s.voice.broadcast_lines) + "p at " + std::to_string(s.voice.broadcast_fps) + " fps. ";
+            size.desc += "From the next Go Live on.";
+            share.push_back(size);
+            share.push_back(choice_row("Frame rate", "Auto: 60 with Nitro, else 30.", "golive_fps", kShareRates, s.prefs.golive_fps));
+        }
+        Row bits = bitrate_row(0, s.prefs.golive_bitrate);
+        bits.desc = bits.level ? "Lower it if viewers stutter." : "Fits the resolution and frame rate.";
+        share.push_back(bits);
+        return share;
 #endif
         std::vector<Row> rows = {
             choice_row("Stream quality", "From the next Go Live on. Above 720p · 30 fps may need Nitro.",

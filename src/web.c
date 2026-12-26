@@ -944,6 +944,12 @@ static char *voice_json(void)
                                                                                            : "starting");
     cJSON_AddStringToObject(bc, "error", strcmp(st, "error") == 0 ? stream_error() : bc_error());
     cJSON_AddNumberToObject(bc, "viewers", stream_viewers());
+    int width = 0, height = 0, fps = 0, kbps = 0;
+    bc_profile(&width, &height, &fps);
+    cJSON_AddStringToObject(bc, "note", bc_seen(&fps, &kbps));
+    cJSON_AddNumberToObject(bc, "lines", height);
+    cJSON_AddNumberToObject(bc, "fps", fps);
+    cJSON_AddNumberToObject(bc, "kbps", kbps);
     // Pairings: every console user, the one Go Live runs as, and the last pairing's state.
     rp_user users[RP_MAX_USERS];
     int n = rp_users(users, RP_MAX_USERS);

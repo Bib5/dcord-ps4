@@ -30,6 +30,8 @@ int bc_paced(void); // video may be paced on its sending thread (the wireless ba
 // first (ds5_usb_replug_state), "unknown" when that cannot be told, else "ok". Encoder: always "ok".
 const char *bc_controller(void);
 void bc_profile(int *w, int *h, int *fps); // the picture's size and rate (prefs golive_quality)
+// What really goes out, counted over the last 2 s (0: not known yet), and a sentence for the user or "".
+const char *bc_seen(int *fps, int *kbps);
 const char *bc_state(void); // "off", "starting", "live" or "error"
 // Thread-local snapshot, valid until this thread calls bc_error() again.
 const char *bc_error(void); // why it stopped or could not start; "" when none

@@ -6,9 +6,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { VENC_WIDTH = 1280, VENC_HEIGHT = 720, VENC_FPS = 30, VENC_MOST = 1 << 20 }; // VENC_MOST: of one picture, in bytes
+enum { VENC_MOST = 1 << 20 }; // of one picture, in bytes
 
-int venc_open(int kbps, char *why, size_t cap); // 0, or -1 with a sentence for the user
+static inline int venc_width(int lines) { return lines * 16 / 9; }
+// lines: 720, 540 or 360 (Sony's own service leaves 1080 to the PS4 Pro). fps: 60 or 30.
+int venc_open(int lines, int fps, int kbps, char *why, size_t cap); // 0, or -1 with a sentence for the user
 // Waits for the next picture (H.264 with start codes) and copies it to out[VENC_MOST]. Returns its size, 0 if there
 // was none this time, -1 when the encoder is done for.
 int venc_next(uint8_t *out);
@@ -19,3 +21,7 @@ void venc_close(void);
 void *venc_symbol(const char *name); // NULL when the library has no such function, or cannot be loaded
 void *venc_memory(size_t size, uint64_t *physical); // for the processor and the chip; NULL when there is none
 void venc_give_back(void *p, size_t size, uint64_t physical);
+// The console draws the screen once more, for the encoder, in the size and at the rate asked for; lines 0: no more.
+// On before venc_open and off after venc_close, as Sony does it. Without it the encoder waits 100 ms for a picture and
+// gives up. Returns the console's answer, below 0 for no.
+int venc_screen(int lines, int fps);

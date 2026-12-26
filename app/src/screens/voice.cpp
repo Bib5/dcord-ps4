@@ -37,6 +37,20 @@ namespace ui = hui::ui;
 using hui::Action;
 using hui::Direction;
 
+// "Live · 720p at 60 fps · 4.1 Mbit/s · 2 watching": what really goes out.
+std::string live_line(const discord::Voice &v)
+{
+    std::string line = "Live";
+    if (!v.broadcast_note.empty())
+        return line + " · " + v.broadcast_note;
+    if (v.broadcast_fps > 0)
+        line += " · " + std::to_string(v.broadcast_lines) + "p at " + std::to_string(v.broadcast_fps) + " fps · " +
+                std::to_string(v.broadcast_kbps / 1000) + "." + std::to_string(v.broadcast_kbps / 100 % 10) + " Mbit/s";
+    if (v.viewers > 0)
+        line += " · " + std::to_string(v.viewers) + " watching";
+    return line;
+}
+
 constexpr float kCellW = (1920.0f - 2.0f * kMargin) / 6.0f;
 constexpr int kCols = 6;
 constexpr float kRowY = 316.0f; // first row's centre
@@ -800,7 +814,7 @@ void VoiceRoom::draw(const discord::Snapshot &s, DrawList &list) const
                                      ? "Live · controller mic, speaker and game input"
                                  : v.broadcast == "live" && v.effective_owner == "controller"
                                      ? "Live · call audio on the controller"
-                                 : v.broadcast == "live"     ? "Live"
+                                 : v.broadcast == "live"     ? live_line(v)
                                  : v.broadcast == "starting" ? "Going live…"
                                                              : v.broadcast_error;
         ui::text(list, ink_.fonts.regular, fit(ink_.fonts.regular, line, 26.0f, 1300.0f), kMargin, 196.0f, 26.0f,

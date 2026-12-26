@@ -1752,6 +1752,14 @@ void chat_role_name(const char *guild_id, const char *role_id, char *out, size_t
     pthread_mutex_unlock(&lock);
 }
 
+int chat_nitro_streams(void) // Nitro and Nitro Classic have streams above 30 pictures a second, Nitro Basic (3) has not
+{
+    pthread_mutex_lock(&lock);
+    const int type = (int)json_int(cJSON_GetObjectItem(tree, "me"), "premium_type", 0);
+    pthread_mutex_unlock(&lock);
+    return type == 1 || type == 2;
+}
+
 int chat_upload_limit(const char *channel_id)
 {
     int mib = 10;

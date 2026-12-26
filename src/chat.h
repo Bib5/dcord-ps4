@@ -68,6 +68,7 @@ int chat_member_color(const char *guild_id, const cJSON *roles);
 void chat_role_name(const char *guild_id, const char *role_id, char *out, size_t cap);
 // [{"name", "color"}] for those ids, highest first; the caller frees it.
 cJSON *chat_roles(const char *guild_id, const cJSON *ids);
+int chat_nitro_streams(void); // may the account stream at 60
 // The largest file, in MiB, this account can send there (Nitro, the server's boosts).
 int chat_upload_limit(const char *channel_id);
 // A message object (REST or gateway) as the overlay lists it: plain text (mentions as names), the sender,
