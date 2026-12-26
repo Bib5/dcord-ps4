@@ -4,7 +4,6 @@
 #include "app_core.h"
 #ifndef DCORD_INSIDE
 #include "bench.hpp"
-#include "screen_lab.hpp"
 #endif
 #include "dcord_test.h"
 #include "core_link.h"
@@ -243,9 +242,6 @@ int main()
     // Asked from the computer, only once. Not access(): in the app it says that the file does not exist.
     if (unlink(DATA_ROOT "/ps4-discord-ui/bench") == 0)
         sys::log("measurement: %d", ps4::bench(assets, data_root + "/bench-data", DATA_ROOT "/ps4-discord-bench.txt"));
-#ifndef DCORD_TEST // the plugin watches the game's picture only if the second app was the last one opened
-    unlink(DATA_ROOT "/ps4-discord-screen");
-#endif
 #endif
     // First the account: as it was the last time, and from the background program if that runs already.
     sys::log("network: 0x%x", static_cast<unsigned>(sceNetInit()));
@@ -337,10 +333,6 @@ int main()
     devices.wait();
     if (!opened)
         sys::quit();
-#if defined DCORD_TEST && !defined DCORD_INSIDE
-    std::uint32_t *const pictures[2] = {video.picture(0), video.picture(1)};
-    Task lab([&] { ps4::screen_lab(video.handle(), pictures, DATA_ROOT "/ps4-discord" DCORD_TAG "-screen.txt", DATA_ROOT "/ps4-discord-screen"); });
-#endif
     ps5::AudioOut audio_out, call_out; // they stop after what they play
     std::atomic<bool> own_port{false}; // the call has its own output
     ps5::VoiceAudio voice;

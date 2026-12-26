@@ -2,7 +2,7 @@
 UI := $(MAKE) -f ps4/ui/Makefile
 
 help:
-	@echo "make deps      download the libraries (checked) and build DAVE for the Mac and the PS4"
+	@echo "make deps      download the libraries (checked) and build DAVE and x264 (needs nasm) for the Mac and the PS4"
 	@echo "make pkg       the package for the console, in build/pkg-<date>/"
 	@echo "make pkg TEST=1  a second app, installed beside the first one (same account), for trying things out"
 	@echo "make inside    Dcord as a part of another app (ps4/ui/inside.hpp), in build/inside"
@@ -16,6 +16,8 @@ deps:
 	ps4/dave.sh mac
 	ps4/dave.sh app
 	ps4/dave.sh payload
+	ps4/x264.sh mac
+	ps4/x264.sh payload
 pkg:
 	$(MAKE) -f ps4/prx/Makefile
 	$(UI) TITLE=1 elf

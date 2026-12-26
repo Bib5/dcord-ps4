@@ -75,6 +75,8 @@ static void screens_of_a_stream(discord::Snapshot &s, FakeStream &stream, std::u
     press(bit(Action::west), Direction::none); // from Home, into the voice room
     look("voice-live");
     press(0, Direction::right), press(0, Direction::right);
+    look("voice-golive-focus");
+    press(0, Direction::right);
     look("voice-watch-focus");
     const auto wrong = [](const char *what) { std::printf("  ! stream: %s\n", what), std::exit(1); };
     stream.shown.state = State::connecting;
@@ -187,11 +189,11 @@ static void screens_of_people(discord::Snapshot &s, const Press &press, const Lo
     press(0, Direction::up);
     look("voice-people");
     seats[8].streaming = false; // nobody to watch: a faint eye
-    press(0, Direction::down), press(0, Direction::right), press(0, Direction::right);
+    press(0, Direction::down), press(0, Direction::right), press(0, Direction::right), press(0, Direction::right);
     look("voice-no-screens");
     seats[8].streaming = true;
     press(0, Direction::left), press(0, Direction::left), press(0, Direction::up);
-    const std::string who = seats[8].user_id; // the one above the Mute button
+    const std::string who = seats[8].user_id; // the one above the Deafen button
     press(bit(Action::confirm), Direction::none);
     look("person-menu");
     down(3); // Watch, Profile, Message, the volume

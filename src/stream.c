@@ -26,6 +26,7 @@
 #include <dave/dave.h>
 #include "broadcast.h"
 #include "capture_proto.h"
+#include "gateway.h"
 #include "log.h"
 #include "tls.h"
 #include "voice.h"
@@ -205,6 +206,9 @@ static void gw_push(int op, cJSON *d)
         LOG("stream: gateway queue full, dropped op %d", op);
         cJSON_Delete(m);
     }
+#ifdef DCORD_PS4
+    gateway_poke(); // it sleeps until there is something to do
+#endif
 }
 
 void stream_forget_gateway(void)

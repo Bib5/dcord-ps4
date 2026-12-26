@@ -1,6 +1,6 @@
 # What the PS4 package contains besides dcord
 
-Versions and checksums are in `ps4/deps.sh` and `ps4/dave.sh`. The full licence texts are in each source archive.
+Versions and checksums are in `ps4/deps.sh`, `ps4/dave.sh` and `ps4/x264.sh`. The full licence texts are in each source archive.
 
 | Library | Version | Licence |
 |---|---|---|
@@ -16,6 +16,7 @@ Versions and checksums are in `ps4/deps.sh` and `ps4/dave.sh`. The full licence 
 | [nlohmann/json](https://github.com/nlohmann/json) | 3.11.3 | MIT |
 | [QR Code generator](https://github.com/nayuki/QR-Code-generator) | 1.8.0 | MIT |
 | [FAAD2](https://github.com/knik0/faad2) | 2.11.4 | GPL-2.0 or later. Code from FAAD2 is copyright (c) Nero AG, www.nero.com |
+| [x264](https://www.videolan.org/developers/x264.html) | r3222, commit b35605a | GPL-2.0 or later |
 | [stb](https://github.com/nothings/stb) | see `app/src/third_party/stb` | MIT or public domain |
 | [OpenOrbis toolchain](https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain) | 0.5.4 | GPL-3.0 |
 

@@ -99,7 +99,7 @@ static void gw_push(int op, const char *key)
     gateway_poke();
 }
 
-cJSON *stream_take_gateway(void)
+cJSON *watch_take_gateway(void)
 {
     pthread_mutex_lock(&lock);
     cJSON *m = NULL;
@@ -680,7 +680,7 @@ static void *conn_main(void *arg)
 
 static pthread_t conn_thread;
 
-void stream_on_dispatch(const char *type, cJSON *d)
+void watch_on_dispatch(const char *type, cJSON *d)
 {
     const char *key = str(d, "stream_key"), *ended = NULL;
     pthread_mutex_lock(&lock);

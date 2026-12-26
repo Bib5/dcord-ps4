@@ -226,7 +226,10 @@ void prefs_load(const char *data_dir, int32_t user)
 static int effective_value(const pref *p)
 {
     if (!strcmp(p->key, "overlay") && overlay_preview) return 1;
-    if (!strcmp(p->key, "golive_method") || !strcmp(p->key, "controller_audio")) return 0;
+#ifndef DCORD_PS4 // there: 0 the console's encoder, 1 the game's picture (ps4/prx/share.c)
+    if (!strcmp(p->key, "golive_method")) return 0;
+#endif
+    if (!strcmp(p->key, "controller_audio")) return 0;
     if ((!strcmp(p->key, "speaker") || !strcmp(p->key, "microphone")) && p->value == 2) return 1;
     return p->value;
 }

@@ -13,3 +13,8 @@
 //   for the console, we want a smaller one.
 #define WATCH_HEAD 12
 void watch_serve(int fd, const char *user_id);
+
+// The gateway thread (src/gateway.c), as for our own stream (src/stream.h): what to send, and what came.
+#include <cJSON.h>
+cJSON *watch_take_gateway(void);
+void watch_on_dispatch(const char *type, cJSON *d);

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// What else the local API (src/web.c) needs and the PS4 does not have: Go Live, Bluetooth, USB,
-// the overlay, Remote Play and updates. The interface sees them off. See also ps4/stubs.c.
+// What else the local API (src/web.c) needs and the PS4 does not have: Bluetooth, USB, the overlay,
+// Remote Play and updates. The interface sees them off. See also ps4/stubs.c.
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,24 +25,26 @@
 #include "voice.h"
 #include "voice_audio.h"
 
-#define NOT_YET "Go Live is not available on PS4."
-
 // ---- voice: only the links from src/voice*.c to what is not ported
 int cv_available(void) { return 0; }
 const char *cv_state(void) { return "off"; }
 void cv_set_tv(int tv) { (void)tv; }
 void ga_tv_app_ready(void) {}
 
-// ---- Go Live
-const char *bc_state(void) { return "off"; }
-const char *bc_error(void) { return ""; }
-const char *bc_controller(void) { return ""; }
+// ---- Go Live: the background program has the real ones (ps4/prx/share.c). A game freezes the app, so a core
+// inside the app has nothing to show.
+#define WEAK __attribute__((weak))
+WEAK const char *bc_state(void) { return "off"; }
+WEAK const char *bc_error(void) { return "Go Live needs the background program: turn on PayLoader Server in GoldHEN, then open Dcord again."; }
+WEAK int bc_start(void) { return -1; }
+WEAK void bc_stop(void) {}
+WEAK void bc_forget_error(void) {}
+WEAK void bc_set_sink(const bc_sink *to) { (void)to; }
+WEAK void bc_request_keyframe(void) {}
+WEAK int bc_paced(void) { return 0; }
+WEAK void bc_profile(int *w, int *h, int *fps) { *w = 1280, *h = 720, *fps = 30; }
+const char *bc_controller(void) { return "ok"; }
 int bc_needs_pairing(void) { return 0; }
-const char *stream_state(void) { return "off"; }
-const char *stream_error(void) { return ""; }
-void stream_forget_error(void) {}
-int stream_viewers(void) { return 0; }
-int stream_golive(int on, const char **why) { (void)on; if (why) *why = NOT_YET; return -1; }
 int32_t rp_foreground(void) { return -1; }
 int32_t rp_used(void) { return -1; }
 int rp_users(rp_user *out, int max) { (void)out, (void)max; return 0; }

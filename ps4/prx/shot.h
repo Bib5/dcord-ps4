@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A game's picture, as it lies in the memory of the graphics chip, and where that is. For sharing the screen:
-// the plugin in the game and the measurements of the second app (ps4/ui/screen_lab.cpp) use the same code.
+// the plugin in the game uses it, and its test on the Mac.
 //
 // The PS4 keeps a picture in pieces of 8 x 8 pixels, 256 bytes each, spread over 8 pipes and 16 banks. The way
 // they are spread is the graphics chip's (AMD's address library, "P8_32x32_16x16", 2D thin, 32 bits), written
@@ -100,9 +100,3 @@ static inline uint32_t shot_copy(uint32_t out[SHOT_COPY_WORDS], uint64_t from, u
 // Memory for that, which both the processor and the graphics chip may use, the processor through its cache.
 // A game may have taken all of one kind, so there are three.
 enum { SHOT_DIRECT = 1, SHOT_FLEXIBLE, SHOT_MAIN, SHOT_KINDS = SHOT_MAIN };
-
-// ---- what the second app found out for the plugin: where libSceVideoOut keeps the addresses of the pictures
-// that an app has registered (the plugin comes into a game after the game has done that), and with which kind of
-// memory the graphics chip's copy worked; 0: it did not.
-#define SHOT_PLACE_MAGIC 0x32544853u
-typedef struct { uint32_t magic, segment, offset, step, copy; } shot_place; // step: from one picture's address to the next one's

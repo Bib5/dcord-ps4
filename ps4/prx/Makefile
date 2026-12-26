@@ -40,10 +40,10 @@ $(BDIR)/keys_test: ps4/tests/keys.c ps4/prx/keys.h | $(BDIR)
 $(BDIR)/shot_test: ps4/tests/shot.c ps4/prx/shot.h | $(BDIR)
 	cc -arch x86_64 -msse4.1 -O1 -Wall -Wextra -fsanitize=address,undefined -o $@ $<
 	$@
-# What the probe kept (/data/ps4-discord-shot-N.bin), as a picture: shot_view <file> <pitch> <height> [bgr] > picture.ppm
+# The first picture of a Go Live (/data/ps4-discord-shot.bin), as a picture: shot_view <file> <pitch> <height> [bgr] > picture.ppm
 $(BDIR)/shot_view: ps4/tests/shot_view.c ps4/prx/shot.h | $(BDIR)
 	cc -O2 -Wall -Wextra -o $@ $<
-$(BDIR)/voice_inject.o: ps4/prx/voice_inject.c ps4/prx/hook.h ps4/prx/keys.h ps4/prx/line.h ps4/prx/shot.h $(BDIR)/hook_test $(BDIR)/keys_test $(BDIR)/shot_test | $(BDIR)
+$(BDIR)/voice_inject.o: ps4/prx/voice_inject.c ps4/prx/hook.h ps4/prx/keys.h ps4/prx/line.h ps4/prx/share_file.h ps4/prx/shot.h $(BDIR)/hook_test $(BDIR)/keys_test $(BDIR)/shot_test | $(BDIR)
 	$(CC) $(CFLAGS) -o $@ $<
 
 $(BDIR)/voice_inject.elf: $(OBJS)

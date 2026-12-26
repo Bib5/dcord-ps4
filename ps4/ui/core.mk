@@ -15,7 +15,7 @@ endif
 # DAVE: ps4/dave.sh mac|app|payload. The link .deps/dave leads to a folder without spaces in its path.
 DAVE := .deps/dave/install/$(if $(TITLE),app,$(if $(PS4),payload,mac))
 DAVE_LIBS := $(addprefix $(DAVE)/lib/,libdave.a libmlspp.a libmls_ds.a libhpke.a libtls_syntax.a libbytes.a libcrypto.a)
-CORE_SRC := $(addprefix src/,voice.c voice_audio.c voice_proto.c chat.c gateway.c http.c notify.c props.c prefs.c ratelimit.c remote_auth.c browser_storage.c \
+CORE_SRC := $(addprefix src/,stream.c voice.c voice_audio.c voice_proto.c chat.c gateway.c http.c notify.c props.c prefs.c ratelimit.c remote_auth.c browser_storage.c \
 	status.c tls.c web.c ws.c zstream.c playing.c) build/roots.c \
 	tools/ds5-usb-bridge/pcm_stream.c $(OPUS_SRC) \
 	ps4/stubs.c ps4/ui/core_stubs.c ps4/ui/test_hooks.c ps4/ui/core_key.c ps4/ui/app_core.c ps4/ui/login.c ps4/ui/files.c ps4/ui/members.c ps4/ui/json_trim.c ps4/ui/rtp_in.c ps4/ui/watch.c ps4/ui/volumes.c \

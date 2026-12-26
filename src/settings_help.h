@@ -84,6 +84,11 @@ static const struct SettingHelp kSettingHelp[] = {
     {"golive_quality", "Stream quality",
      "Resolution and frame rate of your stream. Above 720p 30 fps may need Nitro or a boosted "
      "server. Applies from your next stream."},
+    {"golive_method", "Method",
+     "Two ways to share your screen, both new: try each. PS4 encoder sends all that is on the TV, at 720p, "
+     "notifications too. Game picture copies the game's own picture and compresses it on the "
+     "processor, at 540p; it shows nothing outside a game. Applies from your next stream. Viewers do not hear "
+     "the game yet."},
     {"golive_bitrate", "Bitrate",
      "How much data your stream uses. Recommended matches the quality. A higher bitrate gives a "
      "sharper picture on a fast connection."},

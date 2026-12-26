@@ -10,7 +10,7 @@ VERSION := 01.01
 # A new folder for each package: nothing is deleted and no old files stay in the package.
 PKG := build/pkg-$(shell date +%m%d-%H%M%S)
 TOOL := $(OO)/bin/macos
-APP_OBJ := $(DAVE_LIBS) $(OBJ) $(CORE_OBJ) $(B)/core/ps4/ui/core_link.c.o $(addprefix $(B)/,ps4/ui/main.cpp.o ps4/ui/once.cpp.o ps4/ui/bench.cpp.o ps4/ui/screen_lab.cpp.o ps4/ui/remote_art.cpp.o ps4/ui/video.cpp.o ps4/ui/video_dec.cpp.o ps4/ui/stream_view.cpp.o ps4/ui/clip.cpp.o ps4/ui/mp4.cpp.o $(FAAD_SRC:%=%.o) ps4/ui/system.cpp.o ps4/ui/mic.cpp.o ps4/ui/ogg_opus.cpp.o ps4/ui/voice_note.cpp.o app/src/platform/ps5/pad.cpp.o app/src/platform/ps5/voice_audio.cpp.o app/src/platform/ps5/audio_out.cpp.o)
+APP_OBJ := $(DAVE_LIBS) $(OBJ) $(CORE_OBJ) $(B)/core/ps4/ui/core_link.c.o $(addprefix $(B)/,ps4/ui/main.cpp.o ps4/ui/once.cpp.o ps4/ui/bench.cpp.o ps4/ui/remote_art.cpp.o ps4/ui/video.cpp.o ps4/ui/video_dec.cpp.o ps4/ui/stream_view.cpp.o ps4/ui/clip.cpp.o ps4/ui/mp4.cpp.o $(FAAD_SRC:%=%.o) ps4/ui/system.cpp.o ps4/ui/mic.cpp.o ps4/ui/ogg_opus.cpp.o ps4/ui/voice_note.cpp.o app/src/platform/ps5/pad.cpp.o app/src/platform/ps5/voice_audio.cpp.o app/src/platform/ps5/audio_out.cpp.o)
 SFO := $(TOOL)/PkgTool.Core sfo_setentry $(PKG)/sce_sys/param.sfo
 
 .PHONY: elf pkg inside assets
@@ -67,7 +67,7 @@ assets:
 # For another app (ps4/ui/inside.hpp): build/inside/dcord.o and build/inside/assets. Only the names in
 # inside.hpp can be seen from outside, so nothing here meets a name of the other app. Its link needs
 # --wrap=clock_gettime, the libraries of app.elf above, and check_libs.py.
-INSIDE_OBJ := $(filter-out %/main.cpp.o %/system.cpp.o %/bench.cpp.o %/screen_lab.cpp.o,$(filter %.o,$(APP_OBJ))) $(B)/inside/main.o $(B)/inside/system.o
+INSIDE_OBJ := $(filter-out %/main.cpp.o %/system.cpp.o %/bench.cpp.o,$(filter %.o,$(APP_OBJ))) $(B)/inside/main.o $(B)/inside/system.o
 $(B)/inside/%.o: ps4/ui/%.cpp ps4/ui/pkg.mk
 	@mkdir -p $(@D)
 	@$(HOST_CXX) -std=c++20 -Wall -Wextra -Wno-missing-field-initializers -Wno-deprecated-declarations $(FLAGS) -DDCORD_INSIDE -c $< -o $@

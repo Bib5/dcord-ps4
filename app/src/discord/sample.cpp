@@ -401,11 +401,13 @@ void apply_sample(Snapshot &s, const Request &r)
     if (r.kind == Request::Kind::set_pref)
     {
         s.prefs.set(r.content, r.value);
+#ifndef DCORD_PS4 // there the choice has nothing to do with Remote Play
         if (r.content == "golive_method" && s.voice.broadcast != "live" && s.voice.broadcast != "starting")
         {
             s.voice.backend = s.prefs.golive_method == 1 ? "remote_play" : "wireless";
             s.voice.paired = s.prefs.golive_method != 1 || !s.voice.rp_use.empty();
         }
+#endif
         if (r.content == "overlay")
             s.overlay_state = r.value ? "running" : "off";
         return;

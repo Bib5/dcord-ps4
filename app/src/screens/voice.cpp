@@ -49,16 +49,16 @@ constexpr float kWatchControls = 4.0f;
 
 // What follows kControls is not on this console's screen.
 #ifdef DCORD_PS4
-constexpr float kCtrlX[] = {600.0f, 840.0f, 1080.0f, 1320.0f};
+constexpr float kCtrlX[] = {480.0f, 720.0f, 960.0f, 1200.0f, 1440.0f};
 enum Control : int
 {
     kMute,
     kDeafen,
+    kShare, // Go Live
     kWatch,
     kLeave,
     kControls,
     kAudio,
-    kShare,
 };
 #else
 constexpr float kCtrlX[] = {480.0f, 720.0f, 960.0f, 1200.0f, 1440.0f};

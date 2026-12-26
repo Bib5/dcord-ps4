@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The plugin loaded into the game: reads PCM from a shared file and plays it through AudioOut
-// v18: three pictures of the game kept, and one copied by the graphics chip (shot.h), on a thread of its own and
-//      without touching any function of the game's; only when the second app asked for it
+// v19: Go Live: the picture on the screen, copied by the graphics chip (shot.h), to the background program (share_file.h),
+//      on a thread of its own, without touching any function of the game's, and only while it is asked for
 // v11: the mute and deafen combinations, read from the controller the game opened
 // v10: the game starts the sound, never us
 // v9: a thread of the game starts ours, at its first sound or controller call (hook.h)
@@ -30,6 +30,7 @@
 #include "hook.h"
 #include "keys.h"
 #include "line.h"
+#include "share_file.h"
 #include "shot.h"
 
 #define LOG_PATH    "/data/ps4-discord-inject-prx.txt"
@@ -43,8 +44,6 @@
 #define HEADER_SIZE 4
 #define MIC_PATH    "/data/ps4-discord-mic.pcm"
 #define MIC_LOG     "/data/ps4-discord-mic.txt"
-// Written by the second app, removed by the first: only then does the plugin touch libSceVideoOut.
-#define SCREEN_ASK  "/data/ps4-discord-screen"
 #define MIC_GRAIN   256
 #define MIC_RATE    16000 // the only rate the PS4 gives a game
 #define MIC_BYTES   (MIC_GRAIN * sizeof(int16_t))
@@ -223,13 +222,20 @@ static void keys_poll(void) {
         }
 }
 
-// ---- the probe on the screen, towards sharing it to Discord: only when the second app asked for it, and with
-// what that found out (shot_place). Nothing of the game's is changed; its pictures are read, on a thread of ours.
+// ---- the game's picture, for Go Live (Settings, "Game picture"): only while the background program asks for it, on
+// a thread of ours, and nothing of the game's is changed. The graphics chip copies the picture that is on the screen
+// into memory of ours; the processor halves it and writes it to a file (share_file.h).
 enum { SHOT_BYTES = 1920 * 1088 * 4, SHOT_WORK = 0x4000 }; // SHOT_WORK: the commands and the answer, before the copy
-#define SHOT_PATH "/data/ps4-discord-shot-0.bin"
-static shot_place g_place;
+#define SHARE_PATH "/data/" SHARE_FILE
+#define SHOT_PATH "/data/ps4-discord-shot.bin" // the first one, whole, to look at if the colours or the shape are wrong
+// Where libSceVideoOut of firmware 14.02 keeps the addresses of the pictures an app has registered: found by the
+// second app in its own library (25.12.2026). The plugin is loaded on that firmware only.
+enum { PLACE_SEGMENT = 1, PLACE_OFFSET = 0x128, PLACE_STEP = 16 };
 static int (*g_flip_status)(int, OrbisVideoOutFlipStatus *);
+static int (*g_submit)(uint32_t, void **, uint32_t *, void **, uint32_t *);
 static int g_port_out = -1; // the game's handle of libSceVideoOut
+static uint8_t *g_copy;     // our memory, once there is any
+static uint32_t g_turn_copy;
 
 static screen_text line_begin(char *line, const char *what) {
     screen_text t = {line, 0, SCREEN_LINE};
@@ -237,92 +243,56 @@ static screen_text line_begin(char *line, const char *what) {
     return t;
 }
 static void line_end(screen_text *t) { t->at[t->n] = 0; log_line(t->at); }
+static void line_num(screen_text *t, const char *what, uint64_t v) { screen_text_add(t, what), screen_text_num(t, v); }
+static void line_hex(screen_text *t, const char *what, uint64_t v) { screen_text_add(t, what), screen_text_hex(t, v); }
 
 // The data of the game's libSceVideoOut.
 static const uint8_t *library_data(uint32_t *size) {
     static OrbisKernelModuleInfo info;
-    const int lib = (int)sceKernelLoadStartModule("libSceVideoOut.sprx", 0, NULL, 0, NULL, NULL); // it is loaded: this only gives its number
-    memset(&info, 0, sizeof info);
-    info.size = sizeof info;
-    if (lib < 0 || g_place.segment > 3 || sceKernelGetModuleInfo(lib, &info) != 0) return NULL;
-    *size = info.segmentInfo[g_place.segment].size;
-    return info.segmentInfo[g_place.segment].address;
+    static const uint8_t *data;
+    static uint32_t bytes;
+    if (!data) {
+        const int lib = (int)sceKernelLoadStartModule("libSceVideoOut.sprx", 0, NULL, 0, NULL, NULL); // it is loaded: this only gives its number
+        memset(&info, 0, sizeof info);
+        info.size = sizeof info;
+        if (lib < 0 || sceKernelGetModuleInfo(lib, &info) != 0 || info.segmentCount <= PLACE_SEGMENT) return NULL;
+        data = info.segmentInfo[PLACE_SEGMENT].address, bytes = info.segmentInfo[PLACE_SEGMENT].size;
+    }
+    *size = bytes;
+    return data;
 }
 static uint64_t picture_at(int index) {
     uint32_t size = 0;
     const uint8_t *const data = library_data(&size);
-    const uint64_t from = g_place.offset + (uint64_t)index * g_place.step;
+    const uint64_t from = PLACE_OFFSET + (uint64_t)index * PLACE_STEP;
     uint64_t at = 0;
     if (data && index >= 0 && index < 16 && from + 8 <= size) memcpy(&at, data + from, sizeof at);
     return at;
 }
 // The handle is among the library's data too; the library itself says which number is one.
-static int find_port(OrbisVideoOutFlipStatus *status) {
+static int find_port(void) {
     uint32_t size = 0;
     const uint8_t *const data = library_data(&size);
     for (uint32_t i = 0; data && g_flip_status && i + 4 <= size && i < 0x1000; i += 4) {
+        OrbisVideoOutFlipStatus status = {0};
         int32_t may;
         memcpy(&may, data + i, sizeof may);
-        if (may > 0 && g_flip_status(may, status) == 0) return may;
+        if (may > 0 && g_flip_status(may, &status) == 0) return may;
     }
     return -1;
 }
-
-// What the console lets the processor read from here on, in bytes, at most a picture; 0 if nothing.
-static uint32_t readable(uint64_t at, OrbisKernelVirtualQueryInfo *info) {
+// What the memory at `at` allows, and how much of it is left from there on.
+static uint64_t region(uint64_t at, OrbisKernelVirtualQueryInfo *info) {
     memset(info, 0, sizeof *info);
-    if (!at || sceKernelVirtualQuery((void *)at, 0, info, sizeof *info) != 0 || !(info->unk04 & 1)) return 0; // unk04: what is allowed, 1 = the processor reads
-    const uint64_t left = (uint64_t)info->unk02 - at; // unk02: where the region ends
-    return left < SHOT_BYTES ? (uint32_t)left : SHOT_BYTES;
+    if (!at || sceKernelVirtualQuery((void *)at, 0, info, sizeof *info) != 0) return 0;
+    return (uint64_t)info->unk02 - at; // unk02: where the region ends
 }
-static uint32_t shot_keep(int number, uint64_t at, uint32_t bytes) {
-    static uint8_t piece[65536];
-    char path[] = SHOT_PATH;
-    path[sizeof SHOT_PATH - 6] = (char)('0' + number);
-    const int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    uint32_t done = 0;
-    while (fd >= 0 && done < bytes) {
-        const uint32_t now = bytes - done < sizeof piece ? bytes - done : (uint32_t)sizeof piece;
-        memcpy(piece, (const void *)(at + done), now);
-        if (write(fd, piece, now) != (ssize_t)now) break;
-        done += now;
-        sceKernelUsleep(1000); // the game goes first
-    }
-    if (fd >= 0) close(fd);
-    return done;
-}
-
-// The picture that is on the screen; the newest one if the console does not say.
+// The picture that is on the screen; the first one if the console does not say.
 static int shown(void) {
     OrbisVideoOutFlipStatus status = {0};
-    return g_port_out >= 0 && g_flip_status(g_port_out, &status) == 0 && status.currentBuffer >= 0 ? status.currentBuffer : 0;
-}
-static void shot_take(int number) {
-    const int index = shown();
-    OrbisKernelVirtualQueryInfo info;
-    char line[SCREEN_LINE];
-    screen_text t = line_begin(line, "shot ");
-    screen_text_num(&t, (uint64_t)number);
-    screen_text_add(&t, ": picture ");
-    screen_text_num(&t, (uint64_t)index);
-    for (int i = 0; i < 16 && picture_at(i); i++) {
-        const uint32_t room = readable(picture_at(i), &info);
-        screen_text_add(&t, i ? ", " : " of ");
-        screen_text_hex(&t, picture_at(i));
-        screen_text_add(&t, " may ");
-        screen_text_hex(&t, (uint32_t)info.unk04);
-        screen_text_add(&t, " type ");
-        screen_text_num(&t, (uint32_t)info.unk05);
-        screen_text_add(&t, " room ");
-        screen_text_num(&t, room);
-    }
-    const uint32_t room = readable(picture_at(index), &info);
-    screen_text_add(&t, "; kept ");
-    screen_text_num(&t, room ? shot_keep(number, picture_at(index), room) : 0);
-    line_end(&t);
+    return g_flip_status(g_port_out, &status) == 0 && status.currentBuffer >= 0 && picture_at(status.currentBuffer) ? status.currentBuffer : 0;
 }
 
-// The same, copied by the graphics chip: how long it takes while the game uses it too.
 static uint8_t *shared_memory(int kind) {
     const size_t size = (SHOT_WORK + SHOT_BYTES + 0xffff) & ~(size_t)0xffff;
     void *p = NULL;
@@ -335,96 +305,167 @@ static uint8_t *shared_memory(int kind) {
         if (rc == 0) rc = sceKernelMapDirectMemory(&p, size, 0x33, 0, at, 0x10000);
     }
     char line[SCREEN_LINE];
-    screen_text t = line_begin(line, "shot: memory of kind ");
+    screen_text t = line_begin(line, "share: memory of kind ");
     screen_text_num(&t, (uint64_t)kind);
-    screen_text_add(&t, " ");
-    screen_text_hex(&t, (uint32_t)rc);
+    line_hex(&t, " ", (uint32_t)rc);
     line_end(&t);
     return rc == 0 ? p : NULL;
 }
-static void shot_copied(int number) {
+
+// Asks the graphics chip for the picture and waits for it. Returns the microseconds, 0 when it did not come.
+static uint32_t copied(uint64_t from, uint32_t bytes) {
+    volatile uint32_t *const answer = (volatile uint32_t *)(g_copy + SHOT_WORK - 64);
+    const uint32_t turn = ++g_turn_copy;
+    void *commands = g_copy;
+    uint32_t size = 4 * shot_copy((uint32_t *)g_copy, from, (uint64_t)g_copy + SHOT_WORK, bytes, (uint64_t)answer, turn);
+    const uint64_t start = sceKernelGetProcessTime();
+    if (g_submit(1, &commands, &size, NULL, NULL) != 0) return 0;
+    while (*answer != turn)
+        if (sceKernelGetProcessTime() - start > 500000) return 0;
+        else sceKernelUsleep(300);
+    const uint32_t us = (uint32_t)(sceKernelGetProcessTime() - start);
+    return us ? us : 1;
+}
+
+// The libraries' description of the pictures, if it lies among its data the way an app gives it: format, tiling,
+// aspect, width, height, pitch. Otherwise what nearly every game uses.
+typedef struct { uint32_t format, tiling, width, height, pitch, found; } picture_look;
+static picture_look look_at(void) {
+    uint32_t size = 0;
+    const uint8_t *const data = library_data(&size);
+    for (uint32_t i = 0; data && i + 24 <= size && i < 0x4000; i += 4) {
+        uint32_t w[6];
+        memcpy(w, data + i, sizeof w);
+        if (w[0] >> 31 && w[1] <= 1 && w[2] <= 1 && w[3] >= 640 && w[3] <= 3840 && w[4] >= 360 && w[4] <= 2160 && w[5] >= w[3] && w[5] <= 4096)
+            return (picture_look){w[0], w[1], w[3], w[4], w[5], i};
+    }
+    return (picture_look){0x80000000u, 0, 1920, 1080, 1920, 0};
+}
+
+// Everything that has to be there before the first picture. SHARE_NOTHING when it is.
+static uint32_t share_begin(picture_look *look) {
     static const char *const gnm[] = {"libSceGnmDriverForNeoMode.sprx", "libSceGnmDriver.sprx"}; // the first one on a PS4 Pro
-    int (*submit)(uint32_t, void **, uint32_t *, void **, uint32_t *) = NULL;
-    for (int i = 0; i < 2 && !submit; i++) submit = find_loaded(gnm[i], "sceGnmSubmitCommandBuffers");
     char line[SCREEN_LINE];
-    if (!submit || !g_place.copy) return log_line(submit ? "shot: the graphics chip did not copy in the app either" : "shot: the game has no sceGnmSubmitCommandBuffers");
-    uint8_t *memory = shared_memory((int)g_place.copy);
-    for (int kind = 1; kind <= SHOT_KINDS && !memory; kind++)
-        if (kind != (int)g_place.copy) memory = shared_memory(kind);
-    if (!memory) return;
-    volatile uint32_t *const answer = (volatile uint32_t *)(memory + SHOT_WORK - 64);
-    uint32_t us[8] = {0};
-    for (int i = 0; i < 8; i++) {
-        void *commands = memory;
-        uint32_t bytes = 4 * shot_copy((uint32_t *)memory, picture_at(shown()), (uint64_t)memory + SHOT_WORK, SHOT_BYTES, (uint64_t)answer, (uint32_t)i + 1);
-        const uint64_t from = sceKernelGetProcessTime();
-        const int rc = submit(1, &commands, &bytes, NULL, NULL);
-        while (rc == 0 && *answer != (uint32_t)i + 1 && sceKernelGetProcessTime() - from < 500000) sceKernelUsleep(100);
-        us[i] = (uint32_t)(sceKernelGetProcessTime() - from);
-        if (rc != 0 || *answer != (uint32_t)i + 1) { // no second try: something is not as we think
-            screen_text t = line_begin(line, "shot: the graphics chip did not copy, rc ");
-            screen_text_hex(&t, (uint32_t)rc);
-            return line_end(&t);
+    if (!g_flip_status) g_flip_status = find("libSceVideoOut.sprx", "sceVideoOutGetFlipStatus");
+    if (g_port_out < 0) g_port_out = find_port();
+    *look = look_at();
+    screen_text t = line_begin(line, "share: handle ");
+    screen_text_signed(&t, g_port_out);
+    line_hex(&t, ", format ", look->format);
+    line_num(&t, " tiling ", look->tiling), line_num(&t, ", ", look->width), line_num(&t, " x ", look->height);
+    line_num(&t, " pitch ", look->pitch), line_hex(&t, look->found ? ", found at " : ", assumed; ", look->found);
+    for (int i = 0; i < 16 && picture_at(i); i++) {
+        OrbisKernelVirtualQueryInfo info;
+        const uint64_t room = region(picture_at(i), &info);
+        line_hex(&t, "; ", picture_at(i)), line_hex(&t, " may ", (uint32_t)info.unk04), line_num(&t, " type ", (uint32_t)info.unk05), line_num(&t, " room ", room);
+    }
+    line_end(&t);
+    uint32_t size = 0;
+    const uint8_t *const data = library_data(&size);
+    t = line_begin(line, "share: its data:");
+    for (uint32_t i = 0; data && i + 8 <= size && i < 0x300 && t.n < SCREEN_LINE - 24; i += 8) {
+        uint64_t v;
+        memcpy(&v, data + i, sizeof v);
+        line_hex(&t, " ", v);
+    }
+    line_end(&t);
+
+    if (g_port_out < 0) return SHARE_NO_PORT;
+    const uint32_t bytes = look->pitch * ((look->height + 63) & ~63u) * 4;
+    OrbisKernelVirtualQueryInfo info;
+    if (region(picture_at(shown()), &info) < bytes) return SHARE_NO_PICTURE;
+    if (look->tiling != 0 || look->pitch % 128 || look->width > 1920 || look->height > 1080 || look->width % 16 || look->height % 8 ||
+        bytes > SHOT_BYTES || (look->format != 0x80000000u && look->format != 0x80002200u))
+        return SHARE_ODD;
+    for (int i = 0; i < 2 && !g_submit; i++) g_submit = find_loaded(gnm[i], "sceGnmSubmitCommandBuffers");
+    if (!g_submit) return SHARE_NO_GRAPHICS;
+    for (int kind = 1; kind <= SHOT_KINDS && !g_copy; kind++) g_copy = shared_memory(kind);
+    return g_copy ? SHARE_NOTHING : SHARE_NO_MEMORY; // the memory stays until the game ends
+}
+
+static void shot_keep(uint32_t bytes) {
+    const int fd = open(SHOT_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    for (uint32_t done = 0; fd >= 0 && done < bytes; done += 65536) {
+        if (write(fd, g_copy + SHOT_WORK + done, 65536) != 65536) break;
+        sceKernelUsleep(1000); // the game goes first
+    }
+    if (fd >= 0) close(fd);
+}
+
+// Pictures until the background program has had enough, or is gone. Returns a state worth telling, or SHARE_NOTHING.
+static uint32_t share_run(int fd, share_head *h, const picture_look *look) {
+    static uint8_t half[SHARE_BYTES];
+    const uint32_t bytes = look->pitch * ((look->height + 63) & ~63u) * 4, w = look->width / 2, high = look->height / 2;
+    uint64_t next = sceKernelGetProcessTime(), beat_at = next;
+    uint32_t beat = h->beat, sent = 0;
+    char line[SCREEN_LINE];
+    while (g_running) {
+        const uint64_t now = sceKernelGetProcessTime();
+        if (now < next) {
+            sceKernelUsleep((uint32_t)(next - now));
+            continue;
         }
-        sceKernelUsleep(100000);
+        if (pread(fd, h, offsetof(share_head, seq), 0) != (ssize_t)offsetof(share_head, seq) || !h->rate) return SHARE_NOTHING;
+        if (h->beat != beat) beat = h->beat, beat_at = now;
+        if (now - beat_at > 3000000) return SHARE_NOTHING;
+        next += 1000000 / h->rate;
+        if (next < now) next = now; // behind: no catching up
+        h->copy_us = copied(picture_at(shown()), bytes);
+        if (!h->copy_us) return SHARE_NO_COPY;
+        const uint64_t a = sceKernelGetProcessTime();
+        shot_half(g_copy + SHOT_WORK, look->pitch, look->width, look->height, look->format == 0x80000000u, half, half + w * high, w);
+        const uint64_t b = sceKernelGetProcessTime();
+        h->half_us = (uint32_t)(b - a);
+        h->width = w, h->height = high, h->state = SHARE_SENDING;
+        if (pwrite(fd, half, w * high * 3 / 2, share_slot(h->seq + 1)) < 0) return SHARE_NOTHING;
+        h->write_us = (uint32_t)(sceKernelGetProcessTime() - b);
+        h->seq++;
+        pwrite(fd, &h->seq, sizeof *h - offsetof(share_head, seq), offsetof(share_head, seq));
+        if (sent++ == 0) {
+            screen_text t = line_begin(line, "share: the first picture, us: copied ");
+            screen_text_num(&t, h->copy_us), line_num(&t, ", halved ", h->half_us), line_num(&t, ", written ", h->write_us);
+            line_end(&t);
+            shot_keep(bytes);
+        }
     }
-    screen_text t = line_begin(line, "shot ");
-    screen_text_num(&t, (uint64_t)number);
-    screen_text_add(&t, ": copied by the graphics chip, us:");
-    for (int i = 0; i < 8; i++) {
-        screen_text_add(&t, " ");
-        screen_text_num(&t, us[i]);
-    }
-    screen_text_add(&t, "; kept ");
-    screen_text_num(&t, shot_keep(number, (uint64_t)memory + SHOT_WORK, SHOT_BYTES));
-    line_end(&t); // the memory stays: the plugin does this once in a game's life
+    return SHARE_NOTHING;
 }
 
 static void *screen_thread(void *arg) {
     (void)arg;
     scePthreadDetach(scePthreadSelf());
-    const int asked = open(SCREEN_ASK, O_RDONLY);
-    if (asked < 0) return NULL; // the first app was the last one opened
-    const int known = read(asked, &g_place, sizeof g_place) == sizeof g_place && g_place.magic == SHOT_PLACE_MAGIC;
-    close(asked);
-    char line[SCREEN_LINE];
-    if (!known) return log_line("shot: the second app has not found the place"), NULL;
-
-    screen_text t = line_begin(line, "shot: the game's libraries:");
-    static OrbisKernelModule all[256];
-    size_t n = 0;
-    if (sceKernelGetModuleList(all, 256, &n) == 0)
-        for (size_t i = 0; i < n && i < 256; i++) {
-            static OrbisKernelModuleInfo info;
-            memset(&info, 0, sizeof info);
-            info.size = sizeof info;
-            if (sceKernelGetModuleInfo(all[i], &info) != 0) continue;
-            screen_text_add(&t, " ");
-            screen_text_add(&t, info.name);
-        }
-    line_end(&t);
-    g_flip_status = find("libSceVideoOut.sprx", "sceVideoOutGetFlipStatus");
-    static const uint32_t wait_s[] = {3, 7, 10}; // about 3, 10 and 20 s after the plugin came in, then the copies
-    for (int i = 0; i < 3 && g_running; i++) {
-        sceKernelUsleep(wait_s[i] * 1000000);
-        OrbisVideoOutFlipStatus status = {0};
-        if (g_port_out < 0) g_port_out = find_port(&status);
-        t = line_begin(line, "shot: handle ");
-        screen_text_signed(&t, g_port_out);
-        screen_text_add(&t, ", flips ");
-        screen_text_num(&t, status.num);
-        line_end(&t);
-        shot_take(i);
+    uint32_t refused = 0; // the beat at which we gave up: not again for the same Go Live
+    int gave_up = 0;
+    while (g_running) {
+        sceKernelUsleep(500000);
+        const int fd = open(SHARE_PATH, O_RDWR);
+        if (fd < 0) continue;
+        share_head h = {0};
+        uint32_t beat = 0;
+        if (pread(fd, &h, sizeof h, 0) != sizeof h || !h.rate) gave_up = 0;
+        else if (!gave_up || h.beat < refused) {
+            beat = h.beat;
+            sceKernelUsleep(700000); // is anyone there? the beat goes on twice a second
+            if (pread(fd, &h, sizeof h, 0) == sizeof h && h.rate && h.beat != beat) {
+                picture_look look;
+                uint32_t say = share_begin(&look);
+                if (say == SHARE_NOTHING) say = share_run(fd, &h, &look);
+                if (say != SHARE_NOTHING) {
+                    pwrite(fd, &say, sizeof say, offsetof(share_head, state));
+                    gave_up = 1, refused = h.beat;
+                }
+                prx_lognum("share: stopped, ", say);
+            }
+        } else refused = h.beat;
+        close(fd);
     }
-    sceKernelUsleep(5000000);
-    if (g_running) shot_copied(3);
     return NULL;
 }
 
 static int setup(void) {
     unlink(MIC_LOG);
     g_log_fd = open(LOG_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    prx_log(g_hooked ? "=== VOICE INJECT PRX v18, from a thread of the game ===" : "=== VOICE INJECT PRX v18, direct ===");
+    prx_log(g_hooked ? "=== VOICE INJECT PRX v19, from a thread of the game ===" : "=== VOICE INJECT PRX v19, direct ===");
 
     // If we started the sound first, the game would get "already started" when it does.
     int waits = 0;
