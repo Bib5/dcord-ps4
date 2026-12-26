@@ -10,7 +10,7 @@ VERSION := 01.01
 # A new folder for each package: nothing is deleted and no old files stay in the package.
 PKG := build/pkg-$(shell date +%m%d-%H%M%S)
 TOOL := $(OO)/bin/macos
-APP_OBJ := $(DAVE_LIBS) $(OBJ) $(CORE_OBJ) $(B)/core/ps4/ui/core_link.c.o $(addprefix $(B)/,ps4/ui/main.cpp.o ps4/ui/once.cpp.o ps4/ui/bench.cpp.o ps4/ui/remote_art.cpp.o ps4/ui/video.cpp.o ps4/ui/video_dec.cpp.o ps4/ui/stream_view.cpp.o ps4/ui/clip.cpp.o ps4/ui/mp4.cpp.o $(FAAD_SRC:%=%.o) ps4/ui/system.cpp.o ps4/ui/mic.cpp.o ps4/ui/ogg_opus.cpp.o ps4/ui/voice_note.cpp.o app/src/platform/ps5/pad.cpp.o app/src/platform/ps5/voice_audio.cpp.o app/src/platform/ps5/audio_out.cpp.o)
+APP_OBJ := $(DAVE_LIBS) $(OBJ) $(CORE_OBJ) $(B)/core/ps4/ui/core_link.c.o $(B)/core/ps4/ui/realloc.c.o $(addprefix $(B)/,ps4/ui/main.cpp.o ps4/ui/once.cpp.o ps4/ui/bench.cpp.o ps4/ui/remote_art.cpp.o ps4/ui/video.cpp.o ps4/ui/video_dec.cpp.o ps4/ui/stream_view.cpp.o ps4/ui/clip.cpp.o ps4/ui/mp4.cpp.o $(FAAD_SRC:%=%.o) ps4/ui/system.cpp.o ps4/ui/mic.cpp.o ps4/ui/ogg_opus.cpp.o ps4/ui/voice_note.cpp.o app/src/platform/ps5/pad.cpp.o app/src/platform/ps5/voice_audio.cpp.o app/src/platform/ps5/audio_out.cpp.o)
 SFO := $(TOOL)/PkgTool.Core sfo_setentry $(PKG)/sce_sys/param.sfo
 
 .PHONY: elf pkg inside assets
@@ -20,7 +20,7 @@ $(B)/link.x: $(OO)/link.x
 	sed 's/KEEP(\(\*(.data.rel.ro[^)]*)\))/\1/' $< > $@
 $(B)/app.elf: $(APP_OBJ) | $(B)/link.x
 	@echo "LD $@"; $(LLVM)/ld.lld -m elf_x86_64 -pie --script $(B)/link.x --gc-sections --eh-frame-hdr -L$(OO)/lib $(filter-out %.a,$^) \
-		--start-group $(DAVE_LIBS) --end-group -lc -lkernel -lc++ -lSceVideoOut -lScePad -lSceUserService -lSceSystemService -lSceNet -lSceAudioIn -lSceAudioOut --wrap=clock_gettime $(OO)/lib/crt1.o -o $@
+		--start-group $(DAVE_LIBS) --end-group -lc -lkernel -lc++ -lSceVideoOut -lScePad -lSceUserService -lSceSystemService -lSceNet -lSceAudioIn -lSceAudioOut --wrap=clock_gettime --wrap=realloc $(OO)/lib/crt1.o -o $@
 	@python3 ps4/ui/scrub.py $@
 pkg: $(B)/app.elf
 	python3 ps4/ui/check_libs.py $(LLVM)/llvm-readelf $<
@@ -76,6 +76,7 @@ build/inside/dcord.o: $(DAVE_LIBS) $(INSIDE_OBJ)
 	@mkdir -p $(@D)
 	@echo "LD $@"; $(LLVM)/ld.lld -m elf_x86_64 -r -o $(B)/inside/all.o $(INSIDE_OBJ) --start-group $(DAVE_LIBS) --end-group
 	@$(LLVM)/llvm-nm -g $(B)/inside/all.o | awk '$$(NF-1) == "C" || ($$(NF-1) != "U" && $$NF ~ /^(_ZN5dcord|__wrap_clock_gettime$$)/) {print $$NF}' > $(B)/inside/names # C: without a place yet
+	@$(LLVM)/llvm-objcopy --redefine-sym realloc=__wrap_realloc $(B)/inside/all.o # as --wrap does; the other app keeps its own
 	@$(LLVM)/llvm-objcopy -R .group --keep-global-symbols=$(B)/inside/names $(B)/inside/all.o $@
 	@python3 ps4/ui/scrub.py $@
 inside: build/inside/dcord.o
