@@ -65,9 +65,14 @@ static int ask(const char *what, const char *body, int *kept)
     return status;
 }
 
+static void as_we_are(int on) { (void)on; }
+void (*core_link_files)(int) = as_we_are;
 int core_link_ready(const char *key_path)
 {
-    return core_key_load(key_path) == 0 && ask("GET /api/voice", "", NULL) == 200; // 403: the key of a core from before the restart
+    core_link_files(1);
+    const int key = core_key_load(key_path);
+    core_link_files(0);
+    return key == 0 && ask("GET /api/voice", "", NULL) == 200; // 403: the key of a core from before the restart
 }
 
 static int leaving = -1; // the old program's connection: it closes once nothing is left of it
@@ -105,6 +110,7 @@ static int send_program(void)
         reading = 0;
         return -1;
     }
+    LOG("core link: sending the background program");
     int fd = dial(PAYLOADER_PORT);
     if (fd < 0) {
         LOG("core link: the PayLoader does not answer (%d)", errno);
@@ -115,6 +121,8 @@ static int send_program(void)
         z_stream z = {0};
         int state = buf && inflateInit(&z) == Z_OK ? Z_OK : Z_MEM_ERROR;
         int64_t took = 0;
+        size_t sent = 0;
+        LOG("core link: the PayLoader listens");
         while (state == Z_OK) {
             const int64_t mark = tls_now_ms();
             const ssize_t n = read(file, buf, PIECE);
@@ -131,6 +139,9 @@ static int send_program(void)
                     LOG("core link: sending stopped (%d)", errno);
                     state = Z_ERRNO;
                 }
+                // Each megabyte: if the console stops the app here, the log says how far it was.
+                if ((sent + PIECE - z.avail_out) >> 20 != sent >> 20) LOG("core link: %zu MB sent", (sent + PIECE - z.avail_out) >> 20);
+                sent += PIECE - z.avail_out;
             } while (state == Z_OK && z.avail_out == 0);
         }
         inflateEnd(&z);

@@ -51,10 +51,12 @@ APP_MAIN_OBJ = $(addprefix $(B)/,ps4/tests/app_main.cpp.o ps4/ui/video.cpp.o ps4
 $(B)/app_main_test: $(DAVE_LIBS) $(OBJ) $(filter-out %/src/http.c.o,$(CORE_OBJ)) $(APP_MAIN_OBJ) $(B)/app/host/platform_host.cpp.o $(B)/core/ps4/log_ps4.c.o
 	@echo "LD $@"; $(HOST_CXX) -o $@ $(filter-out %.a,$^) $(DAVE_LIBS)
 # The same as a part of another app.
-$(B)/inside_test: $(DAVE_LIBS) $(OBJ) $(filter-out %/src/http.c.o,$(CORE_OBJ)) $(subst app_main.cpp,inside.cpp,$(APP_MAIN_OBJ)) $(B)/app/host/platform_host.cpp.o $(B)/core/ps4/log_ps4.c.o
-	@echo "LD $@"; $(HOST_CXX) -o $@ $(filter-out %.a,$^) $(DAVE_LIBS)
+$(B)/inside_test: $(DAVE_LIBS) $(OBJ) $(filter-out %/src/http.c.o,$(CORE_OBJ)) $(subst app_main.cpp,inside.cpp,$(APP_MAIN_OBJ)) $(B)/real_link.o $(B)/app/host/platform_host.cpp.o $(B)/core/ps4/log_ps4.c.o app/assets/ingame.z
+	@echo "LD $@"; $(HOST_CXX) $(ARCH) -o $@ $(filter-out %.a %.z,$^) $(DAVE_LIBS)
+$(B)/real_link.o: ps4/ui/core_link.c
+	@$(HOST_CC) $(CORE_FLAGS) -DPAYLOADER_PORT=19090 $(foreach f,start reading ready replace,-Dcore_link_$(f)=real_core_link_$(f)) -c $< -o $@
 # Inside a real one: HOST_OBJ are the other app's objects, with its test; its names stay apart from ours.
-$(B)/host/dcord.o: $(OBJ) $(filter-out %/src/http.c.o,$(CORE_OBJ)) $(filter-out %/app_main.cpp.o,$(APP_MAIN_OBJ)) $(B)/app/host/platform_host.cpp.o $(B)/core/ps4/log_ps4.c.o ps4/tests/inside.cpp ps4/tests/app_main.cpp ps4/ui/main.cpp
+$(B)/host/dcord.o: $(OBJ) $(filter-out %/src/http.c.o,$(CORE_OBJ)) $(filter-out %/app_main.cpp.o,$(APP_MAIN_OBJ)) $(B)/real_link.o $(B)/app/host/platform_host.cpp.o $(B)/core/ps4/log_ps4.c.o ps4/tests/inside.cpp ps4/tests/app_main.cpp ps4/ui/main.cpp
 	@mkdir -p $(@D)
 	@$(HOST_CXX) -std=c++20 -w $(FLAGS) $(CORE_INC) -Ips4/tests -DHOST_PROGRAM -MF $@.d -c ps4/tests/inside.cpp -o $(B)/host/inside.o
 	@echo "LD $@"; ld -r -o $@ $(B)/host/inside.o $(filter %.o,$^) $(foreach f,_host_* _sce* __ZN5dcord*,-exported_symbol '$(f)') 2>&1 | grep -v "no platform load command" || true
@@ -261,7 +263,7 @@ $(B)/leave_test: ps4/tests/leave.c $(B)/leave/wrapped.dylib $(B)/leave/plain.dyl
 $(B)/core_link_test: ps4/tests/core_link.c ps4/ui/core_link.c ps4/ui/core_key.c
 	@mkdir -p $(@D)
 	@echo "LD $@"; $(HOST_CC) -g -Wall -Wextra -fsanitize=address -Isrc -Ips4/ui -I$(MBED)/include -I$(CJSON) -o $@ $< ps4/ui/core_key.c -lz
-TESTS := app_link $(addsuffix _test,app_main big_account changes codec core_link dave files film fonts golive goodbye heap http_keep ingame inside json_trim kept leave lists login look markdown member_list members mic mixer ogg_opus \
+TESTS := app_link $(addsuffix _test,app_main big_account changes codec core_link dave files film fonts golive goodbye heap http_keep ingame inside json_trim kept leave lists login look markdown member_list members mic mixer ogg_opus once \
 	recall resident resume roots rtp_in small start stream_view video_dec voice_note watch clip) scroll
 .PHONY: tests
 tests: $(TESTS:%=$(B)/%) $(B)/bench build/usage/talk.ogg $(B)/clips/ready $(B)/movie.h264 $(B)/streams/sps.txt
@@ -284,6 +286,9 @@ $(MOVIES)/still.webp: ps4/tests/make_webp.c $(PACK_OBJ)
 	$(MOVIES)/make_webp $(MOVIES)/small.webp.rgba 160 90 1 0 $@
 $(B)/lists_test: $(OBJ) $(B)/core/ps4/ui/core_key.c.o $(B)/ps4/tests/lists.cpp.o $(B)/app/host/platform_host.cpp.o $(MOVIES)/still.webp
 	@echo "LD $@"; $(HOST_CXX) -o $@ $(filter %.o,$^)
+$(B)/once_test: ps4/tests/once.cpp ps4/ui/once.cpp
+	@mkdir -p $(@D)
+	@echo "LD $@"; $(HOST_CXX) -std=c++20 -g -O1 -Wall -Wextra -o $@ $^
 $(B)/mic_test: $(B)/ps4/tests/mic.cpp.o $(B)/ps4/ui/mic.cpp.o
 	@echo "LD $@"; $(HOST_CXX) -o $@ $^
 $(B)/bench: $(OBJ) $(B)/core/ps4/ui/core_key.c.o $(B)/ps4/ui/bench.cpp.o $(B)/app/host/platform_host.cpp.o

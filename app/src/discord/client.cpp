@@ -2499,6 +2499,8 @@ void Client::poll_state()
     const bool quitting = state.is_object() && flag(state, "quitting", false);
     using CoreReply = CoreConnection::Reply;
     const CoreReply kind = core_reply(reply, state);
+    if (static bool said; !said && reply.status > 0)
+        said = true, hui::sys::log("[CLIENT] the core's first answer: %d, %s", reply.status, text(state, "state").c_str());
     const auto decision = core_connection_.observe(kind, monotonic_ms());
     if (kind == CoreReply::responding && !core_connection_.quitting())
     {

@@ -24,6 +24,7 @@ with socket.create_connection((run.HOST, 3232), 3) as s:
             if not part:
                 break
             data += part
+            pathlib.Path(sys.argv[1]).write_bytes(data)  # as it comes, for whoever reads along
         except socket.timeout:
             pass
         if started is None and b"[ps4-discord] START app" in data:

@@ -247,6 +247,7 @@ static void *session(void *unused)
     return NULL;
 }
 
+void app_core_files(void (*files)(int)) { as_app = files; }
 void app_core_resident(void (*files)(int))
 {
     resident = 1;

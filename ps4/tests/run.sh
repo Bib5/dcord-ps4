@@ -32,6 +32,7 @@ run() { # name command...
     run app_main "$B/app_main_test"
     run app_main_focus "$B/app_main_test" focus
     run inside "$B/inside_test"
+    run inside_locked "$B/inside_test" locked app/assets
     run resident "$B/resident_test"
     run leave "$B/leave_test" "$B/leave/wrapped.dylib" "$B/leave/plain.dylib"
     run start "$B/start_test"
@@ -44,7 +45,7 @@ run() { # name command...
     run goodbye "$B/goodbye_test"
     run stream make -f ps4/ui/Makefile stream-test
 } &
-for t in dave golive members changes resume http_keep core_link recall login files fonts small rtp_in mic json_trim big_account roots lists; do
+for t in dave golive members changes resume http_keep core_link recall login files fonts small rtp_in mic once json_trim big_account roots lists; do
     run "$t" "$B/${t}_test"
 done &
 {

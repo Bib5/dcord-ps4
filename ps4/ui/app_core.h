@@ -21,6 +21,7 @@ int app_core_start(const char *session_dir, const char *prefs_dir, int user, con
 // The background program: the core never closes. "Quit" disconnects it until app_core_wake, and
 // "Sign out" takes it to the sign-in. as_app(1)/as_app(0): between them the session's files can be opened.
 void app_core_resident(void (*as_app)(int));
+void app_core_files(void (*as_app)(int)); // only the second part of it
 void app_core_rest(void); // the same, when the console itself goes to sleep
 void app_core_wake(void);
 int app_core_asleep(void);
