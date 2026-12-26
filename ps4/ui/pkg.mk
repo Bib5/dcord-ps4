@@ -75,8 +75,8 @@ $(B)/inside/%.o: ps4/ui/%.cpp ps4/ui/pkg.mk
 build/inside/dcord.o: $(DAVE_LIBS) $(INSIDE_OBJ)
 	@mkdir -p $(@D)
 	@echo "LD $@"; $(LLVM)/ld.lld -m elf_x86_64 -r -o $(B)/inside/all.o $(INSIDE_OBJ) --start-group $(DAVE_LIBS) --end-group
-	@$(LLVM)/llvm-nm -g $(B)/inside/all.o | awk '$$(NF-1) == "C" || ($$(NF-1) != "U" && $$NF ~ /^(_ZN5dcord|__wrap_clock_gettime$$)/) {print $$NF}' > $(B)/inside/names # C: without a place yet
-	@$(LLVM)/llvm-objcopy --redefine-sym realloc=__wrap_realloc $(B)/inside/all.o # as --wrap does; the other app keeps its own
+	@$(LLVM)/llvm-nm -g $(B)/inside/all.o | awk '$$(NF-1) == "C" || ($$(NF-1) != "U" && $$NF ~ /^(_ZN5dcord|__wrap_(clock_gettime|realloc)$$)/) {print $$NF}' > $(B)/inside/names # C: without a place yet
+	@$(LLVM)/llvm-objcopy --redefine-sym realloc=__wrap_realloc $(B)/inside/all.o # as --wrap does; the other app keeps its own realloc
 	@$(LLVM)/llvm-objcopy -R .group --keep-global-symbols=$(B)/inside/names $(B)/inside/all.o $@
 	@python3 ps4/ui/scrub.py $@
 inside: build/inside/dcord.o
