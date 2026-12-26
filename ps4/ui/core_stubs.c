@@ -24,6 +24,7 @@
 #include "usb_headset.h"
 #include "voice.h"
 #include "voice_audio.h"
+#include "wifi_setup.h"
 
 #define NOT_YET "Go Live is not available on PS4."
 
@@ -76,7 +77,7 @@ int update_apply(void) { return -1; }
 int update_restore(void) { return -1; }
 int browser_auth_request(void) { return -1; }
 void browser_auth_cancel(void) {}
-int browser_auth_pending(void) { return login_waiting(); } // stops the QR code: the user signed in with the password
+int browser_auth_pending(void) { return login_waiting() || wifi_setup_pending(); } // stops the QR code: signed in another way
 
 void log_app_activity(void) {}
 void log_info_printf(const char *fmt, ...)

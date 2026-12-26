@@ -1,6 +1,9 @@
 #include "remote_auth.h"
 #include "json_num.h"
 #include "browser_auth.h"
+#include "auth_web.h"
+#include "props.h"
+#include "wifi_setup.h"
 
 #include <stdatomic.h>
 #include <stdbool.h>
@@ -87,44 +90,94 @@ static int send_op(ws_conn *ws, const char *op, const char *key, const char *val
     return r;
 }
 
-// Exchange the ticket for the encrypted token over REST.
+// Exchange the ticket for the encrypted token over REST. The experiments preflight gives the
+// anonymous cookies and browser fingerprint Discord expects on the login POST (as the PC does).
 static int redeem_ticket(mbedtls_pk_context *pk, const char *ticket, char *out, size_t cap)
 {
+    if (!ticket || !ticket[0] || strlen(ticket) > 512 || strpbrk(ticket, "\"\\\r\n") != NULL) {
+        LOG("remote auth: invalid ticket from gateway");
+        return -1;
+    }
+    char *super = props_header();
+    if (!super) {
+        LOG("remote auth: out of memory");
+        return -1;
+    }
+    char hdr[4096], cookie[1400] = "", fingerprint[128] = "";
+    int result = -1;
+    http_response res = {.status = -1};
+    char *resp_headers = NULL;
+
+    if (auth_web_exchange_headers(hdr, sizeof hdr, super, NULL, NULL, 0) == 0) {
+        res = http_request_extra("GET", "/experiments", NULL, NULL, hdr, &resp_headers);
+        if (res.status == 200) {
+            if (resp_headers)
+                (void)auth_web_cookie_header(resp_headers, cookie, sizeof cookie);
+            cJSON *j = res.body && res.body_len ? cJSON_ParseWithLength(res.body, res.body_len) : NULL;
+            if (j) {
+                cJSON *fp = cJSON_GetObjectItemCaseSensitive(j, "fingerprint");
+                if (cJSON_IsString(fp) && fp->valuestring && strlen(fp->valuestring) < sizeof fingerprint)
+                    snprintf(fingerprint, sizeof fingerprint, "%s", fp->valuestring);
+                cJSON_Delete(j);
+            }
+        } else {
+            LOG("remote auth: experiments preflight HTTP %d", res.status);
+        }
+        free(resp_headers);
+        free(res.body);
+        resp_headers = NULL;
+        res = (http_response){.status = -1};
+    }
+
     cJSON *b = cJSON_CreateObject();
     cJSON_AddStringToObject(b, "ticket", ticket);
     char *body = cJSON_PrintUnformatted(b);
     cJSON_Delete(b);
-    http_response res = http_post_json("/users/@me/remote-auth/login", body, NULL);
+    if (!body)
+        goto done;
+    if (auth_web_exchange_headers(hdr, sizeof hdr, super, cookie, fingerprint, 1) != 0) {
+        LOG("remote auth: exchange headers too large");
+        free(body);
+        goto done;
+    }
+    res = http_request_extra("POST", "/users/@me/remote-auth/login", body, NULL, hdr, NULL);
     free(body);
-    int r = -1;
-    cJSON *j = res.status == 200 ? cJSON_Parse(res.body) : NULL;
-    if (!j) {
-        LOG("remote auth: ticket redeem failed (HTTP %d, %zu bytes)", res.status, res.body_len);
-        // Discord wants a captcha this console cannot show (often right after a
-        // device was logged out). Never worked around: the person waits it out.
-        if (res.body && strstr(res.body, "captcha-required"))
-#ifdef DCORD_PS4
-            status_note("Discord asked for a captcha, which the QR code cannot show. "
-                        "Try your password, or wait a few hours.");
-#else
-            status_note("Discord asked for a captcha, which the QR sign-in cannot show. "
-                        "Press Cross to sign in through the browser instead.");
-#endif
-    } else {
-        unsigned char tok[256];
-        int n = decrypt_b64(pk, cJSON_GetStringValue(cJSON_GetObjectItem(j, "encrypted_token")), tok,
-                            sizeof tok - 1);
-        if (n > 0 && (size_t)n < cap) {
-            memcpy(out, tok, (size_t)n);
-            out[n] = 0;
-            r = 0;
+    {
+        cJSON *j = res.status == 200 && res.body ? cJSON_ParseWithLength(res.body, res.body_len) : NULL;
+        if (!j) {
+            LOG("remote auth: ticket redeem failed (HTTP %d, %zu bytes)", res.status, res.body_len);
+            // Discord wants a captcha this console cannot show (often right after a
+            // device was logged out). The PS4 port opens the local Wi-Fi token page.
+            if (res.body && strstr(res.body, "captcha-required")) {
+                char url[160] = "";
+                if (wifi_setup_url(url, sizeof url) && url[0]) {
+                    char note[256];
+                    snprintf(note, sizeof note,
+                             "Discord asked for a captcha. Open %s on your phone to send your Discord token.", url);
+                    status_note(note);
+                } else {
+                    status_note("Discord asked for a captcha, which the QR code cannot show. "
+                                "Try your password, or wait a few hours.");
+                }
+            }
         } else {
-            LOG("remote auth: token decrypt failed");
+            unsigned char tok[256];
+            int n = decrypt_b64(pk, cJSON_GetStringValue(cJSON_GetObjectItem(j, "encrypted_token")), tok,
+                                sizeof tok - 1);
+            if (n > 0 && (size_t)n < cap) {
+                memcpy(out, tok, (size_t)n);
+                out[n] = 0;
+                result = 0;
+            } else {
+                LOG("remote auth: token decrypt failed");
+            }
+            cJSON_Delete(j);
         }
-        cJSON_Delete(j);
     }
     free(res.body);
-    return r;
+done:
+    free(super);
+    return result;
 }
 
 static int remote_auth_attempt(char *out, size_t cap, unsigned generation)
@@ -206,12 +259,12 @@ static int remote_auth_attempt(char *out, size_t cap, unsigned generation)
             char proof[400];
             int n = decrypt_b64(&pk, cJSON_GetStringValue(cJSON_GetObjectItem(m, "encrypted_nonce")),
                                 nonce, sizeof nonce);
-            if (n < 0 || b64(proof, sizeof proof, nonce, (size_t)n, 1) != 0) {
+            if (n < 0 || auth_web_nonce_proof(nonce, (size_t)n, proof, sizeof proof) != 0) {
                 LOG("remote auth: nonce decrypt failed");
                 cJSON_Delete(m);
                 break;
             }
-            send_op(&ws, "nonce_proof", "nonce", proof);
+            send_op(&ws, "nonce_proof", "proof", proof);
         } else if (strcmp(op, "pending_remote_init") == 0) {
             const char *fp = cJSON_GetStringValue(cJSON_GetObjectItem(m, "fingerprint"));
             if (!fp || strcmp(fp, fingerprint) != 0) {
