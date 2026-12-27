@@ -6,9 +6,12 @@
 
 **This port is vibecoded:** an AI (Claude) wrote the PS4 code, and one person tested it on a real console.
 
-**[Download](https://github.com/Bib5/dcord-ps4/releases/latest)** · [Install](#install) · [What works](#what-works) · [How it works](#how-it-works) · [If something goes wrong](#if-something-goes-wrong) · [Build](#build)
+**[Download 1.0](https://github.com/Bib5/dcord-ps4/releases/tag/v1.0)** · **[1.1, with Go Live: untested](https://github.com/Bib5/dcord-ps4/releases/tag/v1.1)** · [Install](#install) · [What works](#what-works) · [How it works](#how-it-works) · [If something goes wrong](#if-something-goes-wrong) · [Build](#build)
 
 </div>
+
+> [!IMPORTANT]
+> **1.1 is a hurried, untested release.** It adds sharing the PS4's own screen, with sound, and this page describes it. This package has passed the tests on a computer, but nobody has run it on a console yet. An earlier test build did share the screen on one PS4: next to GTA V, and with sound next to Super Meat Boy Forever. If you want the version that was tried on a console, take [1.0](https://github.com/Bib5/dcord-ps4/releases/tag/v1.0).
 
 > [!WARNING]
 > - **Voice inside games works only on firmware 14.02.** On another firmware the call ends when a game starts. Chat and calls outside games should work there, but nobody has tested it. Do not update your console only for this app: you normally cannot go back.
@@ -34,7 +37,7 @@ The pictures come from the app's own renderer, with an invented account.
 
 **Steps**
 
-1. Download the `.pkg` file from the [latest release](https://github.com/Bib5/dcord-ps4/releases/latest), under **Assets**. You do not need the "Source code" files.
+1. Download the `.pkg` file of [1.0](https://github.com/Bib5/dcord-ps4/releases/tag/v1.0), or of [1.1](https://github.com/Bib5/dcord-ps4/releases/tag/v1.1) if you want Go Live and do not mind an untested version. It is under **Assets**. You do not need the "Source code" files.
 2. Put it on a USB stick, like any other `.pkg`. If you use FTP, copy it to `/data/pkg` instead.
 3. In GoldHEN's menu, open **Server Settings** and turn on **Enable PayLoader Server** (some versions call it BinLoader Server).
 4. Install the `.pkg` with Package Installer.
@@ -69,7 +72,7 @@ Confirmed on the console:
 - The call goes on in the game, with your microphone (firmware 14.02 only). No PC or phone is needed.
 - Mute and deafen in the game, with buttons you can change.
 - Watching someone's screen in the call, at 720p and 30 pictures a second.
-- **Sharing your own screen, with sound** (new in 1.1): see [Go Live](#go-live).
+- **Sharing your own screen, with sound** (new in 1.1, tried in a test build before it): see [Go Live](#go-live).
 - "Playing …" with the name of the game, its cover and the time.
 - Uploads of screenshots and files.
 - GIFs that move (**Settings → Appearance** turns them off).
@@ -103,7 +106,7 @@ Known problem: once, with Go Live on, the screen and the game froze when SHARE w
 
 ### Rest mode
 
-It works with this version: four times out of four, after chatting (twice), with a game and a call still on, and after a call. Dcord connects again by itself in under five seconds. With the versions before this one the console did not go to sleep twice, after longer sessions in which a stream was watched too: the light pulsed white and did not turn orange. The cause was not found, and rest mode after a stream is not tested with this version yet.
+It works with 1.0: four times out of four, after chatting (twice), with a game and a call still on, and after a call. Dcord connects again by itself in under five seconds. With the versions before 1.0 the console did not go to sleep twice, after longer sessions in which a stream was watched too: the light pulsed white and did not turn orange. The cause was not found, and rest mode after a stream, or with 1.1, is not tested yet.
 
 ### Games
 
