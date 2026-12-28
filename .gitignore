@@ -13,3 +13,5 @@
 *.har
 token
 .DS_Store
+
+.wrangler/

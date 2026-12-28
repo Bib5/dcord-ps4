@@ -14,8 +14,8 @@ To run one of your own:
    npx wrangler secret put GITHUB_TOKEN
    ```
 
-   The last one asks for the token. `deploy` prints the address, like `https://dcord-reports.<your name>.workers.dev`.
-4. Build Dcord with `REPORT_URL=https://dcord-reports.<your name>.workers.dev/v1/report`. Without it the setting is not in the app at all.
+   `login` asks for far more than this needs; `npx wrangler login --scopes account:read user:read workers:write workers_scripts:write` is enough. The last one asks for the token. `deploy` prints the address, like `https://dcord-reports.<your name>.workers.dev`.
+4. Build Dcord with `REPORT_URL=https://dcord-reports.<your name>.workers.dev/v1/report`, or write it into `ps4/ui/core.mk`. With an empty one the setting is not in the app at all.
 
 To stop it for everyone: `npx wrangler delete`, or take the token back on GitHub. Dcord then says that the logs could not be sent.
 

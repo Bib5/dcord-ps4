@@ -30,9 +30,9 @@ ifdef PS4
 CORE_OBJ += $(B)/core/src/platform/entropy_ps5.c.o $(B)/core/ps4/app_user.c.o
 endif
 
-# "Share logs" (report.h): the version in the report, and where it goes: tools/reports, once someone has put it on the
-# internet. Without an address the setting is not in the app.
-REPORT_URL ?=
+# "Share logs" (report.h): the version in the report, and where it goes: the project's own tools/reports. A Dcord of your
+# own? Put your address here. With an empty one the setting is not in the app.
+REPORT_URL ?= https://dcord-reports.bib5.workers.dev/v1/report
 $(B)/core/ps4/ui/report.c.o: CORE_FLAGS += '-DDCORD_REPORT_URL="$(REPORT_URL)"' \
 	'-DDCORD_VERSION="$(shell sed -n 's/^VERSION := 0*\([0-9]*\)\.\([0-9]\)\([0-9]\)$$/\1.\2.\3/p' ps4/ui/pkg.mk | sed 's/\.0$$//')"'
 $(B)/core/ps4/ui/report.c.o: ps4/ui/pkg.mk
