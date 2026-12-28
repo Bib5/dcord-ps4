@@ -18,7 +18,7 @@ DAVE_LIBS := $(addprefix $(DAVE)/lib/,libdave.a libmlspp.a libmls_ds.a libhpke.a
 CORE_SRC := $(addprefix src/,stream.c voice.c voice_audio.c voice_proto.c chat.c gateway.c http.c notify.c props.c prefs.c ratelimit.c remote_auth.c browser_storage.c \
 	status.c tls.c web.c ws.c zstream.c playing.c) build/roots.c \
 	tools/ds5-usb-bridge/pcm_stream.c $(OPUS_SRC) \
-	ps4/stubs.c ps4/ui/core_stubs.c ps4/ui/test_hooks.c ps4/ui/core_key.c ps4/ui/app_core.c ps4/ui/login.c ps4/ui/files.c ps4/ui/members.c ps4/ui/json_trim.c ps4/ui/rtp_in.c ps4/ui/watch.c ps4/ui/volumes.c \
+	ps4/stubs.c ps4/ui/core_stubs.c ps4/ui/test_hooks.c ps4/ui/core_key.c ps4/ui/app_core.c ps4/ui/login.c ps4/ui/files.c ps4/ui/members.c ps4/ui/json_trim.c ps4/ui/rtp_in.c ps4/ui/watch.c ps4/ui/volumes.c ps4/ui/report.c \
 	$(CJSON)/cJSON.c $(QRGEN)/qrcodegen.c $(wildcard $(MBED)/library/*.c) \
 	$(addprefix $(ZLIB)/,adler32.c compress.c crc32.c deflate.c inffast.c inflate.c inftrees.c trees.c uncompr.c zutil.c)
 CORE_CONFIG := $(if $(TITLE)$(PS4),platform/mbedtls_config_ps5.h,platform/mbedtls_config_core.h)
@@ -30,6 +30,12 @@ ifdef PS4
 CORE_OBJ += $(B)/core/src/platform/entropy_ps5.c.o $(B)/core/ps4/app_user.c.o
 endif
 
+# "Share logs" (report.h): the version in the report, and where it goes: tools/reports, once someone has put it on the
+# internet. Without an address the setting is not in the app.
+REPORT_URL ?=
+$(B)/core/ps4/ui/report.c.o: CORE_FLAGS += '-DDCORD_REPORT_URL="$(REPORT_URL)"' \
+	'-DDCORD_VERSION="$(shell sed -n 's/^VERSION := 0*\([0-9]*\)\.\([0-9]\)\([0-9]\)$$/\1.\2.\3/p' ps4/ui/pkg.mk | sed 's/\.0$$//')"'
+$(B)/core/ps4/ui/report.c.o: ps4/ui/pkg.mk
 $(B)/core/.deps/%.c.o: .deps/%.c ps4/ui/core.mk
 	@mkdir -p $(@D)
 	@$(HOST_CC) $(CORE_FLAGS) -w -c $< -o $@

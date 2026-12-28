@@ -219,6 +219,8 @@ $(B)/roots_test: ps4/tests/roots.c src/tls.c src/roots.h $(B)/core/build/roots.c
 $(B)/look_test: ps4/tests/look.c ps4/prx/game.c ps4/prx/game.h
 	@mkdir -p $(@D)
 	@echo "LD $@"; $(HOST_CC) -g -Wall -Wextra -Wno-deprecated-declarations -fsanitize=address,undefined -Ips4/tests/fake_sdk -Isrc -o $@ $<
+$(B)/report_test: ps4/tests/report.c ps4/ui/report.c ps4/ui/report.h $(filter $(B)/core/$(CJSON)/%,$(CORE_OBJ))
+	cc -Wall -Wextra -fsanitize=address,undefined $(CORE_INC) -o $@ $< $(filter %.o,$^)
 $(B)/heap_test: ps4/tests/heap.c ps4/prx/heap.c ps4/prx/heap.h
 	@mkdir -p $(@D)
 	@echo "LD $@"; $(HOST_CC) -g -O1 -Wall -Wextra -fsanitize=undefined -o $@ ps4/tests/heap.c ps4/prx/heap.c
@@ -281,7 +283,7 @@ $(B)/leave_test: ps4/tests/leave.c $(B)/leave/wrapped.dylib $(B)/leave/plain.dyl
 $(B)/core_link_test: ps4/tests/core_link.c ps4/ui/core_link.c ps4/ui/core_key.c
 	@mkdir -p $(@D)
 	@echo "LD $@"; $(HOST_CC) -g -Wall -Wextra -fsanitize=address -Isrc -Ips4/ui -I$(MBED)/include -I$(CJSON) -o $@ $< ps4/ui/core_key.c -lz
-TESTS := app_link $(addsuffix _test,app_main big_account changes codec core_link dave files film fonts golive goodbye heap http_keep ingame inside json_trim kept leave lists login look markdown member_list members mic mixer ogg_opus once realloc \
+TESTS := app_link $(addsuffix _test,app_main big_account changes codec core_link dave files film fonts golive goodbye heap http_keep ingame inside json_trim kept leave lists login look markdown member_list members mic mixer ogg_opus once realloc report \
 	recall resident resume roots rtp_in share small sound start stream_view video_dec voice_note watch clip) scroll
 .PHONY: tests
 tests: $(TESTS:%=$(B)/%) $(B)/bench build/usage/talk.ogg $(B)/clips/ready $(B)/movie.h264 $(B)/streams/sps.txt

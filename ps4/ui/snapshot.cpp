@@ -309,11 +309,17 @@ static void screens_of_people(discord::Snapshot &s, const Press &press, const Lo
     press(bit(Action::back), Direction::none), press(bit(Action::back), Direction::none);
     look("home-green");
     press(bit(Action::menu), Direction::none);
-    for (int i = 0; i < 7; ++i)
+    for (int i = 0; i < 8; ++i)
         press(0, Direction::down);
     look("developer");
     press(0, Direction::right);
     look("developer-rows");
+    press(bit(Action::back), Direction::none);
+    press(0, Direction::up), press(0, Direction::right), press(0, Direction::down);
+    look("share-logs");
+    press(bit(Action::confirm), Direction::none);
+    s.report = {true, "sent", s.now_ms / 1000 - 3 * 3600, 14};
+    look("share-logs-on");
     press(bit(Action::back), Direction::none), press(bit(Action::back), Direction::none);
 }
 
@@ -740,6 +746,7 @@ int main(int argc, char **argv)
     discord::Snapshot snapshot = discord::sample_snapshot();
     snapshot.overlay_state = "resident"; // the background program is running
     snapshot.prefs.mute_combo = 0x100004, snapshot.prefs.deafen_combo = 0x100002;
+    snapshot.report = {true, "off", 0, 0};
     pictures_of.fill(snapshot);
     const std::function<void(const discord::Request &)> submit = [&](const discord::Request &r)
     { discord::apply_sample(snapshot, r); };

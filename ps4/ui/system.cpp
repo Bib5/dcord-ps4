@@ -105,7 +105,9 @@ std::int64_t monotonic_us() { return static_cast<std::int64_t>(sceKernelGetProce
 void log(const char *format, ...)
 {
     static std::mutex lock;
-    static std::FILE *file = std::fopen("/data/ps4-discord" DCORD_TAG "-app.txt", "w");
+    // The run before stays: if that one crashed, its log is the only one that knows.
+    static std::FILE *file = (std::rename("/data/ps4-discord" DCORD_TAG "-app.txt", "/data/ps4-discord" DCORD_TAG "-app-before.txt"),
+                              std::fopen("/data/ps4-discord" DCORD_TAG "-app.txt", "w"));
     char line[512];
     va_list arguments;
     va_start(arguments, format);

@@ -42,6 +42,7 @@
 #include "notify.h"
 #include "playing.h"
 #include "prefs.h"
+#include "report.h"
 #include "system_look.h"
 #include "tls.h"
 #include "voice.h"
@@ -52,6 +53,7 @@
 extern void mic_upsample(const int16_t *in, size_t n, int16_t *out); // 16 -> 48 kHz
 
 #ifdef __ORBIS__
+#include <ps4/kernel.h>
 #include <sys/sysctl.h>
 // OpenSSL (DAVE) takes its random numbers from here.
 int getentropy(void *out, size_t n)
@@ -603,6 +605,15 @@ static void leave(void)
     guest_forget(told);
 }
 
+#ifdef __ORBIS__
+int sceKernelHasNeoMode(void);
+static void describe_console(char *out, size_t cap)
+{
+    const uint32_t v = kernel_get_fw_version(); // 0x14020001
+    snprintf(out, cap, "firmware %x.%02x, %s", v >> 24, v >> 16 & 0xff, sceKernelHasNeoMode() ? "PS4 Pro" : "PS4");
+}
+#endif
+
 static uid_t host;
 static char session_dir[256];
 // The session belongs to the app, a different user than the host process. The rights are those of the
@@ -668,6 +679,9 @@ int main(int argc, char **argv)
     if (game_firmware_ok()) playing_set_firmware(GAME_FIRMWARE);
     app_core_resident(as_app);
     app_core_system = system_json;
+#ifdef __ORBIS__
+    report_console = describe_console;
+#endif
     if (app_core_start(session_dir, prefs, user, key) != 0) {
         LOG("END the core does not start");
         close(api);

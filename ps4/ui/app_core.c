@@ -26,6 +26,7 @@
 #include "notify.h"
 #include "prefs.h"
 #include "remote_auth.h"
+#include "report.h"
 #include "status.h"
 #include "stream.h"
 #include "tls.h"
@@ -304,6 +305,12 @@ int app_core_start(const char *dir, const char *prefs_dir, int user, const char 
     voice_init(prefs_dir);
     stream_init();
     chat_set_alert(alert);
+    char logs[256], sent[280];
+    snprintf(logs, sizeof logs, "%s", dir);
+    char *const end = strrchr(logs, '/'); // the logs are next to the session's folder
+    if (end) *end = 0;
+    snprintf(sent, sizeof sent, "%s/report", prefs_dir);
+    if (end && report_start(logs, sent, as_app) != 0) LOG("report: its thread does not start");
     LOG("core: API ready");
     return spawn(session, NULL);
 }

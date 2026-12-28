@@ -56,6 +56,7 @@ static pref prefs[] = {
     {"combo_hold", 0, 12, 3, 3},    // tenths of a second
     {"share_shots", 0, 1, 1, 1},    // a new screenshot waits to be pasted in a chat (files.c)
     {"ps4_port", 0, 99, 0, 0},      // PS4: which of the port's one-time changes were made (ps4/ui/app_core.c)
+    {"send_logs", 0, 1, 0, 0},      // PS4: the logs go to the project once a day (ps4/ui/report.c)
     {"share_game", 0, 1, 1, 1},     // Discord shows the game in front on this console (gateway.c)
     {"bt_handsfree", 0, 1, 0, 0},   // Bluetooth headset: hands-free for calls even on AirPods (src/bt)
     {"overlay_glance", 0, 2, 1, 1}, // in-game overlay's glance card: 0 off, 1 while someone talks, 2 always

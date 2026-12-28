@@ -47,7 +47,7 @@ run() { # name command...
     run share make -f ps4/ui/Makefile share-test
     run realloc "$B/realloc_test" "$B/realloc/malloc.elf"
 } &
-for t in dave golive sound members changes resume http_keep core_link recall login files fonts small rtp_in mic once json_trim big_account roots lists; do
+for t in dave golive sound members changes resume http_keep core_link recall login files fonts small rtp_in mic once json_trim report big_account roots lists; do
     run "$t" "$B/${t}_test"
 done &
 {
@@ -62,6 +62,8 @@ done &
     run clip make -f ps4/ui/Makefile clip-test
 } &
 wait
+# after the report's own test, which leaves one: the server that takes them (it needs Node)
+command -v node > /dev/null && run reports "$(command -v node)" tools/reports/test.mjs "$B/report-sample.txt"
 
 failed=$(wc -l < "$L/failed" | tr -d ' ')
 [[ $failed == 0 ]] && echo "all tests passed" || echo "$failed failed"

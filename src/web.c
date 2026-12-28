@@ -983,6 +983,7 @@ static char *voice_json(void)
     cJSON_AddStringToObject(bc, "pair_error", rp_pair_error());
     cJSON_AddStringToObject(bc, "controller", bc_controller());
     cJSON_AddItemToObject(o, "prefs", prefs_json());
+    cJSON_AddItemToObject(o, "report", report_json());
     cJSON_AddItemToObject(o, "bt", hs_state_json());
     cJSON *usb = cJSON_AddArrayToObject(o, "usb_devices");
     size_t capacity = usb_headset_devices(NULL, 0);

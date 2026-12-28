@@ -531,12 +531,25 @@ std::vector<Row> build_rows(int section, const discord::Snapshot &s, const hui::
         return rows;
     }
     case 7:
-        return {
+    {
+        std::vector<Row> rows{
             toggle_row("Share game activity", "Your " CONSOLE " game on your Discord profile, with its cover.",
                        "share_game", s.prefs.share_game),
             {Kind::info, "Data on this console",
              "Your sign-in and the last Home are encrypted for this console.", ""},
         };
+        if (s.report.available)
+        {
+            if (s.prefs.send_logs)
+                rows.insert(rows.begin() + 1, {Kind::value, "Logs last sent", "",
+                                               s.report.state == "sending"  ? "Sending..."
+                                               : s.report.state == "failed" ? "Failed, again in an hour"
+                                               : s.report.at > 0            ? ago(s.now_ms, s.report.at * 1000) + "  ·  " + std::to_string(s.report.kb) + " KB"
+                                                                            : "Soon"});
+            rows.insert(rows.begin() + 1, toggle_row("Share logs", "Help Dcord run on more consoles. No messages, no names.", "send_logs", s.prefs.send_logs));
+        }
+        return rows;
+    }
     default: {
         const discord::Update &u = s.update;
         // An older core has no update object: no row.
@@ -604,6 +617,7 @@ const char *row_help_id(const Row &row)
     if (row.title == "Bluetooth") return "bluetooth";
     if (row.title == "Overlay") return "overlay";
     if (row.title == "Data on this console") return "privacy_data";
+    if (row.title == "Logs last sent") return "send_logs";
     if (row.title == "Version") return "version";
     if (row.title == "License") return "license";
     if (row.title == "Based on") return "source";

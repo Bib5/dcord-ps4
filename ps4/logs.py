@@ -11,7 +11,8 @@ import run
 
 LOGS = {
     "app": "/data/ps4-discord-app.txt",
-    "app, as a part of Orbita": "/data/ps4-discord-inside-app.txt",
+    "app, the run before": "/data/ps4-discord-app-before.txt",
+    "app, as a part of BetterOrbita": "/data/ps4-discord-inside-app.txt",
     "app (test)": "/data/ps4-discord-test-app.txt",
     "background program (test)": "/data/ps4-discord-test-background.txt",
     "game plugin (test)": "/data/ps4-discord-test-inject-prx.txt",
@@ -21,6 +22,7 @@ LOGS = {
     "microphone in the game": "/data/ps4-discord-mic.txt",
     "crashed games": "/data/ps4-discord-crashed.txt",
     "measurement": "/data/ps4-discord-bench.txt",
+    "what Share logs sent last": "/data/ps4-discord-report.txt",
 }
 
 

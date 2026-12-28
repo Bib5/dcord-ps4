@@ -8,6 +8,7 @@
 #include "leaving.h"
 #include "login.h"
 #include "members.h"
+#include "report.h"
 #include "volumes.h"
 #include "watch.h"
 

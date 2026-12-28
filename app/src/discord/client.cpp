@@ -2963,6 +2963,11 @@ void Client::poll_voice()
             for (const auto &[id, percent] : v["volumes"].items())
                 if (percent.is_number())
                     snapshot_.volumes[id] = clamp_num(percent.get<double>(), 100, 0, 200);
+        if (v.contains("report") && v["report"].is_object())
+        {
+            const json &r = v["report"];
+            snapshot_.report = {flag(r, "available", false), text(r, "state"), clamp_num<std::int64_t>(num(r, "at", 0.0), 0), clamp_num(num(r, "kb", 0.0), 0, 0, 1000000)};
+        }
         if (v.contains("prefs") && v["prefs"].is_object())
         {
             const json &p = v["prefs"];
@@ -3001,6 +3006,7 @@ void Client::poll_voice()
             prefs.notify_live = num(p, "notify_live", 0.0) != 0.0;
             prefs.quiet_hours = clamp_num(num(p, "quiet_hours", 0.0), 0, 0, 4);
             prefs.share_game = num(p, "share_game", 1.0) != 0.0;
+            prefs.send_logs = num(p, "send_logs", 0.0) != 0.0;
             prefs.bt_handsfree = num(p, "bt_handsfree", 0.0) != 0.0;
             prefs.overlay = num(p, "overlay", 1.0) != 0.0;
             prefs.overlay_autoload = num(p, "overlay_autoload", 0.0) != 0.0;

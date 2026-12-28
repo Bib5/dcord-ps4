@@ -36,6 +36,10 @@ static const struct SettingHelp kSettingHelp[] = {
     {"in_games", "Calls in games",
      "Your call follows you into games through GoldHEN. It needs GoldHEN's PayLoader server: on the PS4 home "
      "screen open GoldHEN, Server Settings, Enable PayLoader Server. Then restart Dcord."},
+    {"send_logs", "Share logs",
+     "Off unless you turn it on. Once a day Dcord sends its own logs to the project, on GitHub: firmware, PS4 or Pro, speed, memory, "
+     "errors, and the codes of the games it was used in (like CUSA00419). No messages, no names, nothing about your account. "
+     "What went last is on the console: /data/ps4-discord-report.txt."},
     {"privacy_data", "Data on this console",
      "Dcord keeps your sign-in and the last Home (both encrypted for this console), your settings and its logs "
      "in /data/ps4-discord*. Your password is never saved."},

@@ -628,6 +628,7 @@ struct Prefs
     bool notify_live = false;  // ... also while Go Live is on
     int quiet_hours = 0;       // 0 off, else a preset (screens/settings.cpp kQuiet)
     bool share_game = true;    // Discord shows the game in front on this console
+    bool send_logs = false;    // PS4: the project gets the logs once a day
     bool bt_handsfree = false; // the headset's hands-free link for calls, even on AirPods
     bool overlay = true;      // the in-game overlay (overlay/, in the system UI)
     int overlay_glance = 1;    // its talking card: 0 off, 1 while someone talks, 2 always
@@ -709,6 +710,8 @@ struct Prefs
             quiet_hours = value;
         else if (key == "share_game")
             share_game = value != 0;
+        else if (key == "send_logs")
+            send_logs = value != 0;
         else if (key == "bt_handsfree")
             bt_handsfree = value != 0;
         else if (key == "overlay")
@@ -741,6 +744,16 @@ struct Update
     std::string previous;    // the version Settings can go back to
     std::int64_t done = 0, total = 0; // bytes
     bool operator==(const Update &) const = default;
+};
+
+// PS4: "Share logs" (ps4/ui/report.h). Not available: this build has nowhere to send them.
+struct Report
+{
+    bool available = false;
+    std::string state;   // off waiting sending sent failed
+    std::int64_t at = 0; // when the last one went, in seconds; 0 never
+    int kb = 0;
+    bool operator==(const Report &) const = default;
 };
 
 // The core's answer to a password sign-in (Request::Kind::login and its second step).
@@ -825,6 +838,7 @@ struct Snapshot
     std::string sign_out_error;  // the last sign out failed, and why
     Prefs prefs;
     Update update;
+    Report report;
     Voice voice;
     Bluetooth bt;
     struct BtConnectReply

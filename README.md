@@ -6,12 +6,12 @@
 
 **This port is vibecoded:** an AI (Claude) wrote the PS4 code, and one person tested it on a real console.
 
-**[Download 1.0](https://github.com/Bib5/dcord-ps4/releases/tag/v1.0)** · **[1.1, with Go Live: untested](https://github.com/Bib5/dcord-ps4/releases/tag/v1.1)** · [Install](#install) · [What works](#what-works) · [How it works](#how-it-works) · [If something goes wrong](#if-something-goes-wrong) · [Build](#build)
+**[Download](https://github.com/Bib5/dcord-ps4/releases/latest)** · [Install](#install) · [What works](#what-works) · [Share logs](#share-logs) · [How it works](#how-it-works) · [If something goes wrong](#if-something-goes-wrong) · [Build](#build)
 
 </div>
 
-> [!IMPORTANT]
-> **1.1 is a hurried, untested release.** It adds sharing the PS4's own screen, with sound, and this page describes it. This package has passed the tests on a computer, but nobody has run it on a console yet. An earlier test build did share the screen on one PS4: next to GTA V, and with sound next to Super Meat Boy Forever. If you want the version that was tried on a console, take [1.0](https://github.com/Bib5/dcord-ps4/releases/tag/v1.0).
+> [!TIP]
+> **Help it run on more consoles.** It is tested on one PS4. If you want to contribute without writing code, turn on **Settings → Privacy → Share logs**. It is off unless you turn it on. [What it sends](#share-logs).
 
 > [!WARNING]
 > - **Voice inside games works only on firmware 14.02.** On another firmware the call ends when a game starts. Chat and calls outside games should work there, but nobody has tested it. Do not update your console only for this app: you normally cannot go back.
@@ -37,7 +37,7 @@ The pictures come from the app's own renderer, with an invented account.
 
 **Steps**
 
-1. Download the `.pkg` file of [1.0](https://github.com/Bib5/dcord-ps4/releases/tag/v1.0), or of [1.1](https://github.com/Bib5/dcord-ps4/releases/tag/v1.1) if you want Go Live and do not mind an untested version. It is under **Assets**. You do not need the "Source code" files.
+1. Download the `.pkg` file of the [latest release](https://github.com/Bib5/dcord-ps4/releases/latest). It is under **Assets**. You do not need the "Source code" files.
 2. Put it on a USB stick, like any other `.pkg`. If you use FTP, copy it to `/data/pkg` instead.
 3. In GoldHEN's menu, open **Server Settings** and turn on **Enable PayLoader Server** (some versions call it BinLoader Server).
 4. Install the `.pkg` with Package Installer.
@@ -72,7 +72,7 @@ Confirmed on the console:
 - The call goes on in the game, with your microphone (firmware 14.02 only). No PC or phone is needed.
 - Mute and deafen in the game, with buttons you can change.
 - Watching someone's screen in the call, at 720p and 30 pictures a second.
-- **Sharing your own screen, with sound** (new in 1.1, tried in a test build before it): see [Go Live](#go-live).
+- **Sharing your own screen, with sound**: see [Go Live](#go-live).
 - "Playing …" with the name of the game, its cover and the time.
 - Uploads of screenshots and files.
 - GIFs that move (**Settings → Appearance** turns them off).
@@ -84,7 +84,8 @@ Confirmed on the console:
 
 Built and tested only on a computer so far. Please say if something does not work on your console:
 
-- In Go Live: the sounds of the PS4's own menus, 540p and 360p, and the second method ("Game picture") with a game on the screen.
+- In Go Live: 540p and 360p, and the second method ("Game picture") with a game on the screen.
+- Share logs.
 - The faster start and Home shown from the last time.
 - Animated avatars and banners, and who is typing.
 - The DMs tab, and **Settings → Developer**: temperatures, processor and memory in use.
@@ -99,14 +100,14 @@ Join a call and choose **Go Live** in the voice room. The PayLoader server has t
 
 - **Everything on the television is shared**, notifications and messages too. The PS4's own video encoder does the work, so it takes little: 3 to 9% of one processor core at 720p. GTA V ran beside it, with no picture lost in 13,721.
 - **720p at 30 or 60 pictures a second.** Auto picks 60 with Nitro and 30 without, as Discord does. At 60 the PS4 may stop recording your game. Resolution, frame rate and bitrate are in **Settings → Go Live**, and the voice room shows what really goes out.
-- **Viewers hear what the television plays, without the call**, so they do not hear themselves. If Dcord finds the call in the sound, it stops the sound. This was measured with a headset on; without one, and inside a game, please ask a viewer. **Settings → Go Live → Sound** turns it off.
+- **Viewers hear what the television plays, without the call**, so they do not hear themselves. If Dcord finds the call in the sound, it stops the sound. This was measured with a headset on; without one, please ask a viewer. **Settings → Go Live → Sound** turns it off.
 - There is a second method, **Game picture**: a copy of the game's own picture at 540p, compressed on the processor. It is experimental.
 
-Known problem: once, with Go Live on, the screen and the game froze when SHARE was held for GoldHEN's cheat menu, and the console had to be restarted. The cause is not known; the same is reported [without Dcord](https://github.com/GoldHEN/GoldHEN/issues/395). Save your game before you try that.
+Known problem: once, with Go Live on, the screen and the game froze when SHARE was held for GoldHEN's cheat menu, and the console had to be restarted. It did not happen again on 28 December, without Dcord, in a call and with Go Live on. The cause is not known; the same is reported [without Dcord](https://github.com/GoldHEN/GoldHEN/issues/395). Save your game before you try that.
 
 ### Rest mode
 
-It works with 1.0: four times out of four, after chatting (twice), with a game and a call still on, and after a call. Dcord connects again by itself in under five seconds. With the versions before 1.0 the console did not go to sleep twice, after longer sessions in which a stream was watched too: the light pulsed white and did not turn orange. The cause was not found, and rest mode after a stream, or with 1.1, is not tested yet.
+It works with 1.0: four times out of four, after chatting (twice), with a game and a call still on, and after a call. Dcord connects again by itself in under five seconds. With the versions before 1.0 the console did not go to sleep twice, after longer sessions in which a stream was watched too: the light pulsed white and did not turn orange. With 1.1 it happened again, after Go Live. In all the logs so far the console slept five times out of five when no stream had been watched or shared since Dcord started, and never in the three sessions where one had. So: **after a stream, turn the console off instead of putting it to rest.** The cause is not found yet.
 
 ### Games
 
@@ -125,7 +126,26 @@ If a game crashes right after the plugin loads, the app remembers it and waits l
 
 **Your data.** The session is in `/data/ps4-discord/token`, and the last Home (names, servers, small pictures) in `/data/ps4-discord/home`. Both are encrypted with a key made from the console, so a copy is no use on another device. Code that runs on your console can still read them. Log out deletes both. Logs hold no tokens, names of people or messages. They do hold Discord's numbers for some channels and people, and the names of the games you start.
 
-**What leaves the console.** The app talks to Discord. Four other sites are asked only for pictures: media.tenor.com and media.giphy.com for the moving version of a GIF that someone posted from there, orbispatches.com gets the code of the game you play (like CUSA00419) when Discord has no cover for it, and cdn.jsdelivr.net the emoji that are newer than the package. The cover of the game you play is proxied through dcord's own Discord application, which its author let this port keep using. **Settings → Privacy → Share game activity** turns off everything about the game you play. The app sends nothing to Sony or to the author of this port.
+**What leaves the console.** The app talks to Discord. Four other sites are asked only for pictures: media.tenor.com and media.giphy.com for the moving version of a GIF that someone posted from there, orbispatches.com gets the code of the game you play (like CUSA00419) when Discord has no cover for it, and cdn.jsdelivr.net the emoji that are newer than the package. The cover of the game you play is proxied through dcord's own Discord application, which its author let this port keep using. **Settings → Privacy → Share game activity** turns off everything about the game you play. The app sends nothing to Sony, and nothing to the author of this port unless you turn on Share logs.
+
+## Share logs
+
+I have one PS4, so that is the only one Dcord is tuned for. If you want to contribute to the project without writing code, turn on **Settings → Privacy → Share logs**. **It is off unless you turn it on**, and you can turn it off again at any time.
+
+Once a day, and never in the middle of a call, Dcord then sends its own logs:
+
+| Goes | Does not go |
+|---|---|
+| Firmware, and whether it is a PS4 Pro | Messages, files, pictures, sound |
+| How long starting, drawing, streams and calls take | Names of people, servers, channels or your account |
+| Processor and memory in use, temperatures | Discord's numbers for people, servers and channels |
+| Errors and crashes | Your sign-in, IP addresses, links |
+| Codes of the games you started while it ran, like CUSA00419 | Names of games |
+
+- Only kinds of lines that are on [a list](ps4/ui/report.c) go. Long numbers and addresses are taken out of them, and the server refuses a report that still has any.
+- **You can read what went:** the last report stays on the console, word for word, in `/data/ps4-discord-report.txt`.
+- It goes over HTTPS to [a small program](tools/reports) at Cloudflare, which puts it into a private repository on GitHub that only the author of this port reads. The program does not write down who sent it; Cloudflare sees your IP address, as any site you visit does.
+- What I learn from them is used to fix and speed up Dcord. To have your reports deleted, write to me with the day and the firmware.
 
 ## Measurements
 
@@ -134,7 +154,7 @@ With the app closed and no call, the background program used about 0.14% of one 
 ## Contact
 
 - [Open an issue](https://github.com/Bib5/dcord-ps4/issues), or write to `chizda` on Discord.
-- Say what happened, your firmware, your GoldHEN version and the name of the game. You do not need to send logs.
+- Say what happened, your firmware, your GoldHEN version and the name of the game. You do not need to send logs yourself: [Share logs](#share-logs) does it, if you want to.
 - You have another firmware? Tell me what works and what does not.
 
 ## Build
