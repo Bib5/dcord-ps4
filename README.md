@@ -85,6 +85,7 @@ Confirmed on the console:
 Built and tested only on a computer so far. Please say if something does not work on your console:
 
 - In Go Live: 540p and 360p, and the second method ("Game picture") with a game on the screen.
+- The 1.2 package itself. It is 1.1, which was tried on the console, with Share logs added.
 - Share logs.
 - The faster start and Home shown from the last time.
 - Animated avatars and banners, and who is typing.
@@ -98,9 +99,9 @@ Not included: the PS5 overlay. Dcord uses the headset and microphone that the PS
 
 Join a call and choose **Go Live** in the voice room. The PayLoader server has to be on when Dcord starts, as for calls in games. Tried on one ordinary PS4 with firmware 14.02; nobody has tried a PS4 Pro.
 
-- **Everything on the television is shared**, notifications and messages too. The PS4's own video encoder does the work, so it takes little: 3 to 9% of one processor core at 720p. GTA V ran beside it, with no picture lost in 13,721.
+- **Everything on the television is shared**, notifications and messages too. The PS4's own video encoder does the work, so it takes little: 3 to 9% of one processor core at 720p. GTA V ran beside it, with no picture lost in 13,721. The longest share so far, with 1.1, was 37 minutes at a steady 30 pictures a second.
 - **720p at 30 or 60 pictures a second.** Auto picks 60 with Nitro and 30 without, as Discord does. At 60 the PS4 may stop recording your game. Resolution, frame rate and bitrate are in **Settings → Go Live**, and the voice room shows what really goes out.
-- **Viewers hear what the television plays, without the call**, so they do not hear themselves. If Dcord finds the call in the sound, it stops the sound. This was measured with a headset on; without one, please ask a viewer. **Settings → Go Live → Sound** turns it off.
+- **Viewers hear what the television plays, and Dcord keeps the call out of it**, so they do not hear themselves. Outside games, with a headset on, the call was not in it at all. In a game it can be in the part with the PS4's own sounds. Dcord then leaves that part out while someone speaks, but it can be wrong: once in 37 minutes next to GTA V it let that part through for 36 seconds. If your viewers hear themselves, turn off **Settings → Go Live → Sound**.
 - There is a second method, **Game picture**: a copy of the game's own picture at 540p, compressed on the processor. It is experimental.
 
 Known problem: once, with Go Live on, the screen and the game froze when SHARE was held for GoldHEN's cheat menu, and the console had to be restarted. It did not happen again on 28 December, without Dcord, in a call and with Go Live on. The cause is not known; the same is reported [without Dcord](https://github.com/GoldHEN/GoldHEN/issues/395). Save your game before you try that.
